@@ -178,7 +178,7 @@ def downtime(asset_ids, start, end):
         events = []
         for r in ins:
             cause = []
-            for m in c.execute("SELECT * FROM maintenance WHERE asset_id=? AND (triggered_by_inspection_id=? OR (date(started_at)<=? AND date(completed_at)>=date(?,'-6 day')))",
+            for m in c.execute("SELECT * FROM maintenance WHERE asset_id=? AND (triggered_by_inspection_id=? OR (date(started_at)<=? AND (completed_at IS NULL OR date(completed_at)>=date(?,'-6 day'))))",
                                (aid, r["inspection_id"], r["date"], r["date"])):
                 cause.append(f"{m['issue']} ({m['maintenance_id']})")
             for n in c.execute("SELECT * FROM notes WHERE asset_id=? AND note_type!='correction' AND valid_from<=? AND (valid_to IS NULL OR valid_to>=?)", (aid, r["date"], r["date"])):
