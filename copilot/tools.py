@@ -302,10 +302,14 @@ def reportable_spills(area, days=90):
             out.append({"asset_id": r["asset_id"], "date": r["date"], "inspection_id": r["inspection_id"], "volume_bbl": r["spill_est_volume_bbl"], "corrections": r["corrections"], "compliance": spill_compliance(c, r)})
     return {"area": area_name(c, area_id(c, area)), "threshold": rep, "rows": out, "citations": [x["inspection_id"] for x in out] + ["Spill Response SOP SR-01"]}
 
-def repair_costs(asset_ids, year=None):
+def repair_costs(asset_ids, year=None, span=None):
+    """Repair cost per asset: a calendar year, or an inclusive (start, end) date span when given."""
     c = db(); year = year or TODAY.year; out = []
     for aid in asset_ids:
-        rows = [dict(r) for r in c.execute("SELECT maintenance_id, cost_total FROM maintenance WHERE asset_id=? AND substr(started_at,1,4)=?", (aid, str(year)))]
+        if span:
+            rows = [dict(r) for r in c.execute("SELECT maintenance_id, cost_total FROM maintenance WHERE asset_id=? AND date(started_at) BETWEEN ? AND ?", (aid, str(span[0]), str(span[1])))]
+        else:
+            rows = [dict(r) for r in c.execute("SELECT maintenance_id, cost_total FROM maintenance WHERE asset_id=? AND substr(started_at,1,4)=?", (aid, str(year)))]
         out.append({"asset_id": aid, "total_usd": sum(r["cost_total"] or 0 for r in rows), "jobs": len(rows), "maintenance_ids": [r["maintenance_id"] for r in rows]})
     return {"year": year, "rows": out, "citations": [f"maintenance.jsonl ({len(o['maintenance_ids'])} jobs for {o['asset_id']})" for o in out]}
 
