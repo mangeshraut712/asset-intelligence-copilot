@@ -74,6 +74,12 @@ def parse_rules(fleet):
             m = re.search(r"after (\w+) corrective", txt, re.I)
             rca = _word_number(m.group(1)) if m else None
         rules.append((f"{t}.rca_repairs", rca or 3, f"{t} manual (maintenance escalation, RCA)"))
+        # "**Two or more** corrective ... ESP" (the count is what is bold, not the word corrective).
+        esp = re.search(r"\*\*(\w+)\s+or more\*\*\s+corrective\b[^.]*\bESP\b", txt, re.I)
+        if esp:
+            esp_n = _word_number(esp.group(1))
+            if esp_n is not None:
+                rules.append((f"{t}.esp_rca_repairs", esp_n, f"{t} manual (ESP maintenance escalation, RCA)"))
     s = open(os.path.join(fleet, "sops", "spill-response-sop.md")).read()
     rules += [
         ("spill.reportable_bbl", _num(r"Reportable \| ([\d.]+) bbl", s, 5), "Spill Response SOP §3"),

@@ -257,12 +257,17 @@ def rca_check(area=None, equipment_kind=None, asset_ids=None):
         wt = row["well_type"]
         n, src = rule(c, f"{wt}.rca_repairs", 3)
         ur = c.execute("SELECT * FROM memory_type_rules WHERE well_type=? AND rule_key='rca_repairs' ORDER BY id DESC", (wt,)).fetchone()
-        if ur: n, src = ur["value"], f"rule from {user_name(c, ur['author_user_id'])} ({ur['ts'][:10]}), overrides manual"; applied_rules[wt] = src
+        if ur:
+            n, src = ur["value"], f"rule from {user_name(c, ur['author_user_id'])} ({ur['ts'][:10]}), overrides manual"; applied_rules[wt] = src
+            esp_n, esp_src = None, None
+        else:
+            esp_n, esp_src = rule(c, f"{wt}.esp_rca_repairs", None)
         q = "SELECT equipment_kind, group_concat(maintenance_id) ids, count(*) n FROM maintenance WHERE asset_id=? AND maintenance_type='corrective' AND date(started_at)>=? AND date(started_at)<?"
         a = [aid, str(s), str(TODAY)]
         if equipment_kind: q += " AND equipment_kind=?"; a.append(equipment_kind)
         for r in c.execute(q + " GROUP BY equipment_kind", a):
-            if r["n"] >= n: out.append({"asset_id": aid, "well_type": wt, "equipment_kind": r["equipment_kind"], "repairs": r["n"], "threshold": int(n), "rule_source": src, "maintenance_ids": r["ids"].split(",")})
+            limit, used = (esp_n, esp_src) if r["equipment_kind"] == "esp_pump" and esp_n else (n, src)
+            if r["n"] >= limit: out.append({"asset_id": aid, "well_type": wt, "equipment_kind": r["equipment_kind"], "repairs": r["n"], "threshold": int(limit), "rule_source": used, "maintenance_ids": r["ids"].split(",")})
     return {"wells": out, "user_rules": applied_rules, "citations": [i for o in out for i in o["maintenance_ids"]] + ["T200 manual §10", "T350 manual §6"]}
 
 def compliance(asset_id, months=12):
