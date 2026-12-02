@@ -269,7 +269,7 @@ class Copilot:
             pre = f"From your earlier conversation ({conv['ts'][:16]}: \"{conv['question']}\") the wells were {', '.join(ws)}. "
             if "cost" in ql or "spent" in ql: return self.costs(ws, q, pre)
             wells = ws
-        if "heatmap" in ql or ("by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
+        if "heatmap" in ql or (re.search(r"\b(?:spill|leak)", ql) and "by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
         if not wells and not area and not re.search(r"\b(which|list|show|how many|count)\b", ql) and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
             return self.docs(q)
         if re.search(r"root.cause|\brca\b", ql): return self.rca(q, area, wells)
