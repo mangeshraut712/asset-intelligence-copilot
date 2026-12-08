@@ -282,7 +282,7 @@ def compliance(asset_id, months=12):
         res["citations"].append(ft["maintenance_id"])
     for n in c.execute("SELECT * FROM notes WHERE asset_id=? AND text LIKE '%not yet in the maintenance system%' AND (valid_to IS NULL OR valid_to>=?)", (asset_id, str(TODAY - dt.timedelta(days=7)))):
         res["open"].append({"rule": "Manual §4", "detail": f"planned shut-in not yet recorded in the maintenance system, which the manual requires before work starts ({n['note_id']})"}); res["citations"].append(n["note_id"])
-    res["fines_open"] = sum(i.get("fine", 0) for i in res["open"])
+    res["fines_open"] = sum(i.get("fine") or 0 for i in res["open"])
     return res
 
 def containment_breaches(area, days=90):

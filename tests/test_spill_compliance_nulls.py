@@ -43,3 +43,30 @@ def test_open_notice_without_fine_is_reported():
     nov = [item for item in out["open"] if "EV-2" in item["detail"]]
     assert nov and "fine not recorded" in nov[0]["detail"]
     assert [item for item in out["met"] if item["rule"] == "SR-01"]
+
+
+def test_compliance_total_survives_an_open_notice_with_no_fine(fresh):
+    """A notice with no recorded fine leaves any existing total unchanged."""
+    fines_before = tools.compliance("WELL-0001")["fines_open"]
+    c = tools.db()
+    c.execute(
+        "INSERT INTO inspections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        ("INS-NULLFINE", "WELL-0001", "2026-09-01T08:00:00Z", "2026-09-01", "U-1", "drone",
+         10.0, 30.0, 1, 3.0, 10.0, "", "[]"),
+    )
+    c.execute(
+        "INSERT INTO reg_events VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        ("REG-NULL", "WELL-0001", "2026-09-10", "State Oil & Gas Commission", "notice_of_violation",
+         "SR-01", "INS-NULLFINE", "", None, None, "open"),
+    )
+    c.commit()
+    try:
+        out = tools.compliance("WELL-0001")
+        nov = [item for item in out["open"] if "REG-NULL" in item["detail"]]
+        assert nov and "fine not recorded" in nov[0]["detail"]
+        assert out["fines_open"] == fines_before
+    finally:
+        c.execute("DELETE FROM reg_events WHERE event_id='REG-NULL'")
+        c.execute("DELETE FROM inspections WHERE inspection_id='INS-NULLFINE'")
+        c.commit()
+        c.close()
