@@ -313,7 +313,10 @@ def spill_detail(asset_id, date_text=None):
     """Spill on a given date with all notes on that inspection (to surface disagreements)."""
     c = db(); ins = effective_inspections(c, [asset_id])
     cand = [r for r in ins if r["spill_detected"] or r.get("spill_voided_by")]
-    if date_text: cand = [r for r in cand if date_text in r["date"]] or cand
+    if date_text:
+        # A requested date that matches nothing is not some other spill.
+        cand = [r for r in cand if date_text in r["date"]]
+        if not cand: return {"error": "no spill found on that date"}
     if not cand: return {"error": "no spill found"}
     r = cand[-1]
     notes = [dict(n) | {"author": user_name(c, n["author_user_id"])} for n in c.execute("SELECT * FROM notes WHERE asset_id=? AND (inspection_id=? OR text LIKE ?)", (asset_id, r["inspection_id"], f"%{r['inspection_id']}%"))]
