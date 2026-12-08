@@ -271,7 +271,8 @@ class Copilot:
             wells = ws
         if "heatmap" in ql or ("by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
         # "show" usually asks for records. A definition ("show me the definition of a reportable spill") does not.
-        definitional = re.search(r"\b(defin\w*|what does|what is|how is)\b", ql)
+        # Only definition words count; "definitely" or "definitive" is not a definition.
+        definitional = re.search(r"\b(defin(?:e|es|ed|ing|itions?)?|what does|what is|how is)\b", ql)
         record_ask = re.search(r"\b(which|list|how many|count)\b", ql) or (re.search(r"\bshow\b", ql) and not definitional)
         if not wells and not area and not record_ask and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
             return self.docs(q)
