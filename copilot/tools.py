@@ -55,6 +55,7 @@ def area_id(c, text):
     return None
 
 def area_name(c, aid):
+    if not aid: return "the field"
     r = c.execute("SELECT name FROM areas WHERE area_id=?", (aid,)).fetchone(); return r["name"] if r else aid
 
 def wells_in(c, area=None, well_type=None):
