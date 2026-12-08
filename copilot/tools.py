@@ -48,9 +48,12 @@ def area_id(c, text):
         if r["area_id"].lower() == t or r["name"].lower() == t: return r["area_id"]
     m = re.search(r"(north ?east|south ?west|north ?west|south ?east|ne|sw|nw|se)?[ -]*(?:block)?[ -]*(\d+)", t)
     if m:
+        g = (m.group(1) or "").replace(" ", "")
         for r in c.execute("SELECT area_id, name FROM areas"):
             num = re.search(r"(\d+)$", r["area_id"]).group(1)
-            if int(num) == int(m.group(2)) and (not m.group(1) or r["name"].lower().replace(" ", "").startswith(m.group(1).replace(" ", "")[:5]) or r["area_id"].lower().startswith(m.group(1)[:2])):
+            # a full direction name must match the whole name prefix ("northwest" is not "northeast");
+            # a two-letter abbreviation matches the area id prefix
+            if int(num) == int(m.group(2)) and (not g or r["name"].lower().replace(" ", "").startswith(g) or (len(g) == 2 and r["area_id"].lower().startswith(g))):
                 return r["area_id"]
     return None
 
