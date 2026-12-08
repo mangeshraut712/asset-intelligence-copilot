@@ -270,7 +270,11 @@ class Copilot:
             if "cost" in ql or "spent" in ql: return self.costs(ws, q, pre)
             wells = ws
         if "heatmap" in ql or ("by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
-        if not wells and not area and not re.search(r"\b(which|list|show|how many|count)\b", ql) and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
+        # "show" usually asks for records. A definition ("show me the definition of a reportable spill") does not.
+        # Only definition words count; "definitely" or "definitive" is not a definition.
+        definitional = re.search(r"\b(defin(?:e|es|ed|ing|itions?)?|what does|what is|how is)\b", ql)
+        record_ask = re.search(r"\b(which|list|how many|count)\b", ql) or (re.search(r"\bshow\b", ql) and not definitional)
+        if not wells and not area and not record_ask and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
             return self.docs(q)
         if re.search(r"root.cause|\brca\b", ql): return self.rca(q, area, wells)
         if re.search(r"contain", ql): return self.containment(q, area)
