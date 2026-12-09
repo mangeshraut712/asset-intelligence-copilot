@@ -2,17 +2,54 @@
 Usage: python -m eval.run_questions eval/examples.json [--out results/examples] [--fresh]
 Questions file: list of {id, q, user?, chat?, day?, expect?[], reject?[], visual?}. If 'expect' is present, a score is computed.
 --fresh resets runtime memory first (scenarios are sequential, as in the example doc)."""
+import argparse
 import json, os, sys, sqlite3
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from copilot import agent
 from copilot.loader import DB_PATH, reset_memory
 
+def read_questions(path):
+    with open(path, encoding="utf-8") as scenario:
+        if path.endswith(".json"):
+            questions = json.load(scenario)
+        else:
+            questions = [
+                {"id": f"Q{i+1}", "q": line.strip()}
+                for i, line in enumerate(scenario)
+                if line.strip()
+            ]
+    if not isinstance(questions, list) or not questions:
+        raise ValueError("questions must be a non-empty list")
+    for i, entry in enumerate(questions, start=1):
+        if not isinstance(entry, dict) or any(
+            not isinstance(entry.get(key), str) or not entry[key].strip()
+            for key in ("id", "q")
+        ):
+            raise ValueError(f"entry {i} needs a non-empty string id and question")
+        if type(entry.get("day", 0)) is not int:
+            raise ValueError(f"entry {i} day must be an integer")
+        for key in ("expect", "reject"):
+            terms = entry.get(key, [])
+            if not isinstance(terms, list) or not all(isinstance(term, str) for term in terms):
+                raise ValueError(f"entry {i} {key} must be a list of strings")
+    return questions
+
+
 def main():
-    args = sys.argv[1:]; path = args[0]; out = args[args.index("--out") + 1] if "--out" in args else "results/" + os.path.splitext(os.path.basename(path))[0]
-    if "--fresh" in args:
+    parser = argparse.ArgumentParser(description="Run questions and save JSON and Markdown reports.")
+    parser.add_argument("path", help="Questions file, as JSON or one question per text line")
+    parser.add_argument("--out", help="Output path prefix (default: results/<questions filename>)")
+    parser.add_argument("--fresh", action="store_true", help="Reset runtime memory after validating the questions file")
+    args = parser.parse_args()
+    path = args.path
+    out = args.out or "results/" + os.path.splitext(os.path.basename(path))[0]
+    try:
+        qs = read_questions(path)
+    except (OSError, ValueError) as exc:
+        parser.error(f"{path}: {exc}")
+    if args.fresh:
         c = sqlite3.connect(DB_PATH)
         reset_memory(c); c.close()
-    qs = json.load(open(path)) if path.endswith(".json") else [{"id": f"Q{i+1}", "q": l.strip()} for i, l in enumerate(open(path)) if l.strip()]
     cp = agent.Copilot(); res = []; passed = scored = 0
     for x in qs:
         agent.SIM_DAY = x.get("day", 0)
