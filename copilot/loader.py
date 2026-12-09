@@ -1,6 +1,7 @@
 """Re-runnable loader: reads one or more dataset folders (sample-data layout) into SQLite.
 Raw data tables are rebuilt on each run; runtime memory tables (memory_*) are preserved."""
 import json, os, re, sqlite3, sys, glob
+from contextlib import closing
 
 DB_PATH = os.environ.get("AIC_DB", os.path.join(os.path.dirname(__file__), "..", "data", "copilot.db"))
 
@@ -99,19 +100,31 @@ def parse_contained_hours(text):
     v = float(m.group(1))
     return round(v / 60, 2) if m.group(2).lower().startswith("m") else v
 
+def _memory_reset_statements(con, drop):
+    sql = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'memory\\_%' ESCAPE '\\'"
+    names = [row[0] for row in con.execute(sql)]
+    for name in names:
+        quoted = '"' + name.replace('"', '""') + '"'
+        yield f"DROP TABLE IF EXISTS {quoted}" if drop else f"DELETE FROM {quoted}"
+
 def reset_memory(con, drop=False):
     """Clear (or drop) every runtime memory table, including lazily created ones like memory_prefs."""
-    sql = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'memory\\_%' ESCAPE '\\'"
-    names = [r[0] for r in con.execute(sql)]
-    for t in names:
-        q = '"' + t.replace('"', '""') + '"'  # quote identifier
-        con.execute(f"DROP TABLE IF EXISTS {q}" if drop else f"DELETE FROM {q}")
+    for statement in _memory_reset_statements(con, drop):
+        con.execute(statement)
     con.commit()
 
-def load(data_dirs, db_path=DB_PATH):
+def load(data_dirs, db_path=DB_PATH, *, clear_memory=False):
     os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
-    con = sqlite3.connect(db_path)
-    con.executescript(RAW_SCHEMA + MEM_SCHEMA)
+    with closing(sqlite3.connect(db_path)) as con, con:
+        drops = ""
+        if clear_memory:
+            drops = "".join(f"{statement};\n" for statement in _memory_reset_statements(con, True))
+        # executescript commits any pending transaction first. Begin inside the
+        # script so schema changes and later imports roll back together.
+        con.executescript("BEGIN;\n" + drops + RAW_SCHEMA + MEM_SCHEMA)
+        return _insert_data(con, data_dirs)
+
+def _insert_data(con, data_dirs):
     for d in data_dirs:
         fleet = os.path.join(d, "fleet")
         a = json.load(open(os.path.join(fleet, "areas.json")))
@@ -160,14 +173,9 @@ def load(data_dirs, db_path=DB_PATH):
                 con.execute("INSERT OR REPLACE INTO notes VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (x["note_id"], x["asset_id"], x.get("created_at"), x.get("author_user_id"),
                     x.get("note_type"), x.get("inspection_id"), x.get("text"), x.get("valid_from"), x.get("valid_to"),
                     x.get("field"), None if x.get("original_value") is None else str(x.get("original_value")), None if x.get("corrected_value") is None else str(x.get("corrected_value"))))
-    con.commit()
-    n = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ["wells", "inspections", "maintenance", "reg_events", "notes", "documents"]}
-    con.close()
-    return n
+    return {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ["wells", "inspections", "maintenance", "reg_events", "notes", "documents"]}
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a != "--reset-memory"]
-    if "--reset-memory" in sys.argv and os.path.exists(DB_PATH):
-        c = sqlite3.connect(DB_PATH)
-        reset_memory(c, drop=True); c.close()
-    print(load(args or [os.path.join(os.path.dirname(__file__), "..", "..", "dataset", "sample-data")]))
+    data_dirs = args or [os.path.join(os.path.dirname(__file__), "..", "..", "dataset", "sample-data")]
+    print(load(data_dirs, clear_memory="--reset-memory" in sys.argv))

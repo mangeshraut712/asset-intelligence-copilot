@@ -178,7 +178,7 @@ AIC_TODAY=2026-10-17 python3 -m uvicorn copilot.server:app --port 8000   # set "
 python -m eval.run_questions final.txt --out results/final
 ```
 To dry-run this step: `python scripts/make_synthetic_dataset.py <sample-data> /tmp/test-data` builds a 200-well copy (renumbered wells, new areas). `eval/synthetic.json` checks answers on sample + synthetic loaded together (7/7, 400 wells load in about 1 s).
-`--reset-memory` on the loader wipes runtime memory; otherwise it is preserved across reloads.
+`--reset-memory` wipes runtime memory only if the reload succeeds. A failed reload leaves the existing dataset and memory intact.
 
 ## Models and cost
 Deterministic core: no model, $0. Optional LLM routing uses one small tool-call per question (free Gemma 4 on OpenRouter/AI Studio by default).
