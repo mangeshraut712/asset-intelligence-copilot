@@ -333,7 +333,7 @@ fetch('/api/users').then(r=>r.json()).then(us=>{USERS=us;us.forEach(u=>{const o=
  $('user').onchange=()=>{localStorage.user=$('user').value;paintUser();newChat();mem()};newChat();mem()});
 fetch('/api/status').then(r=>r.json()).then(s=>{LLM=s.llm;const m=(s.model||'').replace(/^google\//,'').replace(/:free$/,'');$('st').innerHTML=`<span class="dot"></span>${s.wells} wells · ${s.llm?'Rules + '+esc(m):'Deterministic router'}`;$('st').title=s.llm?'Rule router first; Gemma 4 plans when rules are not confident and phrases summaries':'Deterministic rule router'});
 /* chats (client-side history, per user) */
-const store=()=>JSON.parse(localStorage['chats_'+$('user').value]||'[]');
+const store=()=>{try{const cs=JSON.parse(localStorage['chats_'+$('user').value]||'[]');return Array.isArray(cs)?cs:[]}catch{return []}};
 const save=cs=>{try{localStorage['chats_'+$('user').value]=JSON.stringify(cs.slice(0,30))}catch(e){}};
 function renderHist(){const cs=store();$('hist').innerHTML=cs.length?cs.map(c=>`<button class="hitem${chat&&c.id==chat.id?' on':''}" data-id="${c.id}" title="${esc(c.title)}">${esc(c.title)}</button>`).join(''):'<div class="hempty">No conversations yet</div>';
  $('hist').querySelectorAll('.hitem').forEach(b=>b.onclick=()=>openChat(b.dataset.id))}
