@@ -17,8 +17,9 @@ def briefing():
             breaches.append({"well": aid, "rule": b["rule"], "detail": b["detail"], "spill": b.get("spill", "")})
     stale = Q.run_query("stale_status", {}, None, "well")["trace"]
     long_down = []
+    downtime_start = T.sub_months(TODAY, 12)
     for w in T.wells_in(c):
-        ins = T.effective_inspections(c, [w["asset_id"]], TODAY.replace(year=TODAY.year - 1))
+        ins = T.effective_inspections(c, [w["asset_id"]], downtime_start)
         n = 0
         for r in reversed(ins):
             if r["producing"]: break
