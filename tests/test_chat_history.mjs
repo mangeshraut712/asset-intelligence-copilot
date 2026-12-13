@@ -24,7 +24,7 @@ function setup(raw) {
 }
 
 test('invalid saved history does not prevent keeping new replies', () => {
-  for (const raw of ['[', 'null', '{}']) {
+  for (const raw of ['[', 'null', '{}', '[null]', '[{}]']) {
     const { nodes, localStorage, renderHist, persist } = setup(raw);
     renderHist();
     assert.match(nodes.hist.innerHTML, /No conversations yet/);
@@ -39,7 +39,7 @@ test('invalid saved history does not prevent keeping new replies', () => {
 
 test('saving a new reply keeps existing valid history', () => {
   const previous = { id: 'prior', title: 'Previous sample', items: [{ q: 'Past sample' }] };
-  const { localStorage, persist } = setup(JSON.stringify([previous]));
+  const { localStorage, persist } = setup(JSON.stringify([null, previous, {}]));
   persist({ q: 'New sample' });
   assert.deepEqual(JSON.parse(localStorage.chats_sample)[1], previous);
 });
