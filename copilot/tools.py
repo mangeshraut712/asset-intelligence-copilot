@@ -261,6 +261,8 @@ def rca_check(area=None, equipment_kind=None, asset_ids=None):
             n, src = ur["value"], f"rule from {user_name(c, ur['author_user_id'])} ({ur['ts'][:10]}), overrides manual"; applied_rules[wt] = src
             esp_n, esp_src = None, None
         else:
+            if wt == "T200": src = "T200 manual §10"
+            if wt == "T350": src = "T350 manual §6 (refers to T200 manual §10)"
             esp_n, esp_src = rule(c, f"{wt}.esp_rca_repairs", None)
         q = "SELECT equipment_kind, group_concat(maintenance_id) ids, count(*) n FROM maintenance WHERE asset_id=? AND maintenance_type='corrective' AND date(started_at)>=? AND date(started_at)<?"
         a = [aid, str(s), str(TODAY)]
@@ -268,7 +270,8 @@ def rca_check(area=None, equipment_kind=None, asset_ids=None):
         for r in c.execute(q + " GROUP BY equipment_kind", a):
             limit, used = (esp_n, esp_src) if r["equipment_kind"] == "esp_pump" and esp_n else (n, src)
             if r["n"] >= limit: out.append({"asset_id": aid, "well_type": wt, "equipment_kind": r["equipment_kind"], "repairs": r["n"], "threshold": int(limit), "rule_source": used, "maintenance_ids": r["ids"].split(",")})
-    return {"wells": out, "user_rules": applied_rules, "citations": [i for o in out for i in o["maintenance_ids"]] + ["T200 manual §10", "T350 manual §6"]}
+    sources = list(dict.fromkeys(o["rule_source"] for o in out))
+    return {"wells": out, "user_rules": applied_rules, "citations": [i for o in out for i in o["maintenance_ids"]] + sources}
 
 def compliance(asset_id, months=12):
     c = db(); s, e = window(months=months)
@@ -287,7 +290,7 @@ def compliance(asset_id, months=12):
         res["citations"].append(ft["maintenance_id"])
     for n in c.execute("SELECT * FROM notes WHERE asset_id=? AND text LIKE '%not yet in the maintenance system%' AND (valid_to IS NULL OR valid_to>=?)", (asset_id, str(TODAY - dt.timedelta(days=7)))):
         res["open"].append({"rule": "Manual §4", "detail": f"planned shut-in not yet recorded in the maintenance system, which the manual requires before work starts ({n['note_id']})"}); res["citations"].append(n["note_id"])
-    res["fines_open"] = sum(i.get("fine", 0) for i in res["open"])
+    res["fines_open"] = sum(i.get("fine") or 0 for i in res["open"])
     return res
 
 def containment_breaches(area, days=90):

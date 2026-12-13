@@ -8,6 +8,7 @@ default 3 and an ESP with exactly two repairs was not flagged.
 import os
 
 from copilot import loader
+from copilot.agent import Copilot
 from copilot import tools as T
 
 
@@ -63,6 +64,15 @@ def test_two_esp_repairs_require_rca_and_two_other_repairs_do_not(tmp_path, fres
         flow = [w for w in got if w["equipment_kind"] == "flowline"]
         assert len(esp) == 1 and esp[0]["repairs"] == 2 and esp[0]["threshold"] == 2
         assert flow == []
+        agent = Copilot()
+        try:
+            answer = agent.rca("Which wells need RCA?", None, ["WELL-0501"])
+            assert "≥2 corrective repairs" in answer["text"]
+            assert "≥3 corrective repairs" not in answer["text"]
+            assert esp[0]["rule_source"] in answer["citations"]
+            assert "T500 manual" in answer["text"]
+        finally:
+            agent.c.close()
     finally:
         c.execute("DELETE FROM maintenance WHERE asset_id='WELL-0501'")
         c.execute("DELETE FROM wells WHERE asset_id='WELL-0501'")

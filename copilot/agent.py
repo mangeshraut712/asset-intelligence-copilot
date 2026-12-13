@@ -270,7 +270,11 @@ class Copilot:
             if "cost" in ql or "spent" in ql: return self.costs(ws, q, pre)
             wells = ws
         if "heatmap" in ql or ("by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
-        if not wells and not area and not re.search(r"\b(which|list|show|how many|count)\b", ql) and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
+        # "show" usually asks for records. A definition ("show me the definition of a reportable spill") does not.
+        # Only definition words count; "definitely" or "definitive" is not a definition.
+        definitional = re.search(r"\b(defin(?:e|es|ed|ing|itions?)?|what does|what is|how is)\b", ql)
+        record_ask = re.search(r"\b(which|list|how many|count)\b", ql) or (re.search(r"\bshow\b", ql) and not definitional)
+        if not wells and not area and not record_ask and re.search(r"how long do|how soon|threshold|limit|\brules?\b|\bsop\b|manual|deadline|how (long|soon|many hours)|protocol|what does|define|definition", ql):
             return self.docs(q)
         if re.search(r"root.cause|\brca\b", ql): return self.rca(q, area, wells)
         if re.search(r"contain", ql): return self.containment(q, area)
@@ -497,7 +501,12 @@ class Copilot:
         kind = next((k for k in ["pump_jack", "flowline", "rod_string", "downhole_pump", "separator", "wellhead"] if k.replace("_", " ") in q.lower() or k in q.lower()), None)
         r = T.rca_check(area, kind, wells or None)
         rows = [{"Well": x["asset_id"], "Type": x["well_type"], "Equipment": x["equipment_kind"], "Corrective repairs (12 mo)": x["repairs"], "Threshold": x["threshold"], "Rule source": x["rule_source"], "Repairs": ", ".join(x["maintenance_ids"])} for x in r["wells"]]
-        txt = f"**{len(rows)} wells need a root-cause analysis{' on their ' + kind.replace('_', ' ') if kind else ''}:** " + ", ".join(f"{x['Well']} ({x['Corrective repairs (12 mo)']} repairs, {x['Type']})" for x in rows) + ". Rule: T200 manual §10 (≥3 corrective repairs on the same equipment in 12 months; the T350 manual refers to it)."
+        count = "1 well needs" if len(rows) == 1 else f"{len(rows)} wells need"
+        txt = f"**{count} a root-cause analysis{' on their ' + kind.replace('_', ' ') if kind else ''}:** "
+        txt += ", ".join(f"{x['Well']} ({x['Corrective repairs (12 mo)']} repairs, {x['Type']})" for x in rows)
+        rules = dict.fromkeys((x["Threshold"], x["Rule source"]) for x in rows)
+        for threshold, source in rules:
+            txt += f"\n\n{source}: ≥{threshold} corrective repairs on the same equipment in 12 months."
         for wt, src in r["user_rules"].items(): txt += f"\n\nFor {wt} wells I applied a {src}, not the manual."
         return {"text": txt, "visual": {"type": "table", "columns": list(rows[0].keys()) if rows else [], "rows": rows}, "citations": r["citations"], "wells": [x["Well"] for x in rows]}
 
