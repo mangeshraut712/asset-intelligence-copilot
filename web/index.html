@@ -433,16 +433,17 @@ function rethemeCharts(){CHARTS.forEach(c=>{if(!c.canvas.isConnected){CHARTS.del
 addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(resizeAll,120)});
 /* evidence drawer */
 document.addEventListener('click',e=>{const c=e.target.closest('.cite');if(c){e.preventDefault();ev(c.textContent.trim())}});
-let lastFocus=null;
-async function ev(ref){lastFocus=document.activeElement;$('drawer').classList.add('open');$('dscrim').classList.add('on');$('dt').textContent=ref;$('db').innerHTML='<div class="prog"><div class="shim" style="width:60%"></div><div class="shim"></div><div class="shim" style="width:80%"></div></div>';$('drawer').querySelector('.hd button').focus({preventScroll:true});
- let e;try{e=await (await fetch('/api/evidence?ref='+encodeURIComponent(ref))).json()}catch(x){$('db').textContent='Could not load evidence.';return}
+let lastFocus=null,evidenceRequest=0;
+async function ev(ref){const request=++evidenceRequest;lastFocus=document.activeElement;$('drawer').classList.add('open');$('dscrim').classList.add('on');$('dt').textContent=ref;$('db').innerHTML='<div class="prog"><div class="shim" style="width:60%"></div><div class="shim"></div><div class="shim" style="width:80%"></div></div>';$('drawer').querySelector('.hd button').focus({preventScroll:true});
+ let e;try{e=await (await fetch('/api/evidence?ref='+encodeURIComponent(ref))).json()}catch(x){if(request===evidenceRequest)$('db').textContent='Could not load evidence.';return}
+ if(request!==evidenceRequest)return;
  let h='';if(e.kind)h+=`<div class="meta"><span class="badge">${esc(e.kind)}</span>${e.document?`<span>${esc(e.document)}</span>`:''}</div>`;
  if(e.record)h+=`<dl class="kv">${Object.entries(e.record).filter(([k,v])=>v!==null&&v!=='').map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
  if(e.corrections&&e.corrections.length)h+=`<h3>Corrections and notes on this record</h3><pre>${esc(JSON.stringify(e.corrections,null,1))}</pre>`;
  if(e.text){let t=esc(e.text);(e.highlight||[]).forEach(l=>{const x=esc(l);if(x.trim())t=t.split(x).join('<mark>'+x+'</mark>')});h+=`<h3>${e.document?'Source document':'Text'}</h3><pre id="doc">${t}</pre>`}
  if(!h)h=`<p style="color:var(--mut)">${esc(e.error||'No details for this reference.')}</p>`;
  $('db').innerHTML=h;const m=$('db').querySelector('mark');if(m){const bd=$('db');bd.scrollTop=m.offsetTop-bd.clientHeight/3}else $('db').scrollTop=0}
-function closeDrawer(){$('drawer').classList.remove('open');$('dscrim').classList.remove('on');if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
+function closeDrawer(){evidenceRequest++;$('drawer').classList.remove('open');$('dscrim').classList.remove('on');if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
 /* briefing & memory */
 function briefing(){fetch('/api/briefing').then(r=>r.json()).then(b=>{$('asof').textContent='Computed from records as of '+b.as_of+' · every alert cites its source';const n=b.cards.reduce((a,c)=>a+(c.count||0),0);$('bcount').textContent=n;
  $('cards').innerHTML=b.cards.map(c=>`<details class="bc ${c.severity}"><summary><span class="sev"></span><span class="tt">${esc(c.title)}</span><span class="n">${c.count}${c.total?`<small>USD ${c.total.toLocaleString()}</small>`:''}</span><svg class="i" style="color:var(--mut)"><use href="#i-down"/></svg></summary><ul>${c.items.slice(0,30).map(i=>`<li><span>${esc(i.text)}</span>${i.cite.map(x=>`<button class="cite">${esc(x)}</button>`).join('')}</li>`).join('')||'<li>None</li>'}</ul></details>`).join('')})}
