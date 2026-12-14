@@ -1,9 +1,19 @@
 """Copilot agent: memory + feedback handling, intent routing (rule-based or LLM tool-calling), answer + visual composition."""
-import json, os, re, datetime as dt
+import json, math, os, re, datetime as dt
+from decimal import Decimal
 from . import tools as T
 from .tools import db, fmt, window, user_name, TODAY
 
 WELL_RE = re.compile(r"WELL-\d{4}", re.I)
+_CORRECTION_UNIT = r"((?:°\s*|deg(?:rees?)?\s*)?(?:celsius|fahrenheit|[cf])\b|bbls?\b|barrels?\b)"
+_CORRECTION_MEASUREMENT_RE = re.compile(r"(?<![\w.,/+-])([+-]?(?:\d+(?:\.\d+)?|\.\d+|nan|inf(?:inity)?))\s*" + _CORRECTION_UNIT, re.I)
+_LOOSE_MEASUREMENT_RE = re.compile(r"(\d+(?:\.\d+)?|\.\d+|nan|inf(?:inity)?)\s*" + _CORRECTION_UNIT, re.I)
+_CORRECTION_TRANSLATION = str.maketrans({
+    "−": "-", "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-", "﹣": "-", "－": "-",
+    "℃": "°C", "℉": "°F", "º": "°", "˚": "°",
+})
+_CORRECTION_UNIT_ALIASES = {"celsius": "c", "fahrenheit": "f", "bbls": "bbl", "barrel": "bbl", "barrels": "bbl"}
+_CORRECTION_VALUE_CUE = re.compile(r"\b(?:re[- ]?measured|measured|corrected|actually)(?:\s+(?:at|as|to))?\s*$", re.I)
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 VISUALS = [("heatmap", "heatmap"), ("map", "map"), ("bar chart", "bar"), ("bar", "bar"), ("line chart", "line"), ("line", "line"), ("table", "table"), ("card", "card"), ("list", "table")]
 
@@ -15,6 +25,27 @@ _ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _MDY_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:,)?(?:\s+(\d{4}))?", re.I)
 _ZW_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\x00]")
 BLANK_TEXT = "Ask about a well, an area, spills, downtime, repairs, or a rule from the manuals. For example: \"Is WELL-0001 producing oil right now?\""
+
+
+def _correction_measurements(text):
+    """Read explicit numeric units, refusing tokens whose sign/format is ambiguous."""
+    clean = WELL_RE.sub("[well]", text).translate(_CORRECTION_TRANSLATION)
+    matches = list(_CORRECTION_MEASUREMENT_RE.finditer(clean))
+    if len(matches) != len(list(_LOOSE_MEASUREMENT_RE.finditer(clean))):
+        return None
+    for match in matches:
+        prefix = clean[max(0, match.start() - 12):match.start()]
+        if re.search(r"(?:[+/,\-]|\bminus|\bnegative)\s+$", prefix, re.I):
+            return None
+    values = []
+    for match in matches:
+        unit = re.sub(r"[\s°]|deg(?:rees?)?", "", match.group(2).lower())
+        prefix = clean[max(0, match.start() - 80):match.start()]
+        cue = _CORRECTION_VALUE_CUE.search(prefix)
+        if cue and re.search(r"(?:\b(?:not|never|no)|n['’]t)\s+$", prefix[:cue.start()], re.I):
+            return None
+        values.append((Decimal(match.group(1)), _CORRECTION_UNIT_ALIASES.get(unit, unit), bool(cue)))
+    return values
 
 def now():
     # Follow the dataset clock (AIC_TODAY), not the wall clock. SIM_DAY shifts
@@ -567,19 +598,48 @@ class Copilot:
         bad = invalid_date_phrase(q)
         if bad: return bad_date_answer(bad) | {"wells": [w]}
         dd = parse_date(q)
-        nums = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*(?:°\s*c|bbl|barrels|c\b)", ql)]
+        measurements = _correction_measurements(q)
+        if measurements is None:
+            return {"text": "I couldn't read the corrected value unambiguously, so I didn't record a correction. Please write a single measured value such as -5.5 °C or 6 bbl.",
+                    "visual": None, "citations": [], "wells": [w]}
         ins = T.effective_inspections(c, [w]); target = None
         if not ins: return {"text": f"{w} has no inspections on record, so there is nothing to correct.", "visual": None, "citations": [], "wells": [w]}
-        if dd: target = next((r for r in ins if r["date"] == str(dd)), None)
-        if "spill" in ql or "bbl" in ql:
+        if dd:
+            target = next((r for r in ins if r["date"] == str(dd)), None)
+            if target is None:
+                return {"text": f"{w} has no inspection on {fmt(dd)}, so I didn't record a correction. Please check the inspection date.",
+                        "visual": None, "citations": [r["inspection_id"] for r in ins[-2:]], "wells": [w]}
+        is_spill = "spill" in ql or "bbl" in ql or re.search(r"\bbarrels?\b", ql)
+        if is_spill:
             field = "spill_est_volume_bbl"; target = target or next((r for r in reversed(ins) if r["spill_detected"]), None)
         else:
             field = "ambient_temp_c" if re.search(r"\b(air|ambient)\b", ql) and "wellhead" not in ql else "wellhead_temp_c"; target = target or ins[-1]
-        if not target or not nums: return {"text": "I couldn't tell which inspection or value to correct. Please name the well, the date and the corrected value.", "visual": None, "citations": [], "wells": [w]}
-        new = nums[-1]; orig = target.get(field + "_original", target[field])
+        readings = [(value, explicit) for value, unit, explicit in measurements if unit in (("bbl",) if is_spill else ("c", "f"))]
+        values = [value for value, explicit in readings if explicit] or [value for value, _ in readings]
+        temperatures = [(value, unit) for value, unit, _ in measurements if unit in ("c", "f")]
+        if not is_spill and any(unit == "f" for _, unit in temperatures):
+            return {"text": "I didn't record the correction: inspection temperatures are stored in °C, and the message contains a °F reading. Please send a separate correction containing only the measured °C value.",
+                    "visual": None, "citations": [target["inspection_id"]] if target else [], "wells": [w]}
+        if not target or not values or not all(value.is_finite() for value in values): return {"text": "I couldn't tell which inspection or value to correct. Please name the well, the date and the corrected value.", "visual": None, "citations": [], "wells": [w]}
+        if len(set(values)) > 1:
+            return {"text": "I couldn't choose the corrected value unambiguously, so I didn't record a correction. Please send only the corrected reading, with its unit, well and inspection date.",
+                    "visual": None, "citations": [target["inspection_id"]], "wells": [w]}
+        selected = values[-1]
+        if is_spill and selected < 0:
+            return {"text": "I didn't record the correction: a spill volume cannot be negative. Please provide a non-negative bbl value.",
+                    "visual": None, "citations": [target["inspection_id"]], "wells": [w]}
+        new = float(selected)
+        if not math.isfinite(new) or (selected != 0 and new == 0):
+            return {"text": "I didn't record the correction: the value is outside the supported numeric range. Please check the measurement.",
+                    "visual": None, "citations": [target["inspection_id"]], "wells": [w]}
+        new = 0.0 if new == 0 else new
+        orig = target.get(field + "_original", target[field])
         prev = c.execute("SELECT corrected_value, author_user_id FROM memory_corrections WHERE inspection_id=? AND field=? ORDER BY id DESC LIMIT 1", (target["inspection_id"], field)).fetchone()
         if prev and str(prev["corrected_value"]) == str(new):
             return {"text": f"That correction is already on record: **{target['inspection_id']}** ({fmt(target['date'])}) {field} = {new}, set by {user_name(c, prev['author_user_id'])}. I did not add a duplicate.",
+                    "visual": None, "citations": [target["inspection_id"]], "wells": [w]}
+        if target[field] == new:
+            return {"text": f"**{target['inspection_id']}** ({fmt(target['date'])}) already shows {field} = {new:g}; nothing was changed. If you meant another value, send only the corrected reading.",
                     "visual": None, "citations": [target["inspection_id"]], "wells": [w]}
         reason = re.sub(r"\s+", " ", q.strip())
         c.execute("INSERT INTO memory_corrections(inspection_id,asset_id,field,original_value,corrected_value,author_user_id,ts,reason) VALUES(?,?,?,?,?,?,?,?)",

@@ -132,6 +132,22 @@ Field briefing panel (`/api/briefing`), evidence drawer (`/api/evidence?ref=MNT-
 
 **Conflicts**: a statement about a well is compared with its latest inspection; if it contradicts the data it is stored as *unconfirmed*, the copilot says which inspection disagrees, which other user's note agrees, and asks for confirmation. A correction that contradicts an inspector note (e.g. "Pump jack not moving.") is applied but flagged. Disagreeing notes on the same inspection are shown side by side; only a formal correction overrides a detection.
 
+For a measurement correction, give the well, inspection date and one corrected
+reading with its unit, such as `-5.5 °C` or `6 bbl`. A recognized explicit date
+must match an inspection; it cannot silently select the latest inspection.
+One explicit `measured`, `re-measured` or `corrected to` value can distinguish a
+new reading from an old value. Multiple distinct candidates without one clear
+corrected value ask for a single corrected reading.
+Any recognized Fahrenheit temperature reading in a temperature-correction message
+requires a separate correction containing only the measured Celsius value.
+Ambiguous number formats, negative volumes and
+nonfinite or out-of-range values are refused. Decimal candidates are compared
+before conversion to the existing binary-float storage; a nonzero value that
+would underflow to zero is refused. Negative Celsius readings are supported. A value
+already on the inspection does not create a new correction; a repeated stored
+correction still reports its original author. Free-text dates and inspection IDs
+outside the supported date parser are not a general natural-language lookup.
+
 ## Run
 
 ```bash
@@ -151,7 +167,7 @@ LLM (Gemma 4 by default; numbers always come from the tools): set `GEMINI_API_KE
 
 ```bash
 pip install -r requirements-dev.txt
-AIC_DATA=/path/to/sample-data python -m pytest -q tests   # 143 tests: tools, raw-data recomputation, memory scopes, corrections, 18 examples, 46 unseen, SR-02 regression, Gemma 4 guard, API, pipeline edge cases
+AIC_DATA=/path/to/sample-data python -m pytest -q tests   # tools, raw-data recomputation, memory scopes, corrections, examples, unseen questions, SR-02, Gemma 4 guard, API, pipeline edge cases
 ```
 `tests/test_raw_recompute.py` recomputes key expected answers straight from the raw JSON (no copilot code), so the example checker is not just matching strings. Tests use a temporary DB and never touch the running server's memory.
 
