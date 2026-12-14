@@ -22,10 +22,11 @@ def test_spill_dispute_keeps_the_year_and_does_not_substitute(fresh):
     c.commit()
     try:
         cp = agent.Copilot()
-        wrong_year = cp.ask("Was the 20 Aug 2024 spill at WELL-0001 real oil?", "U-1", "y")
-        assert "INS-SPILL-2026" not in wrong_year["text"]
-        assert "20 Aug 2024" in wrong_year["text"]
-        assert "no spill" in wrong_year["text"].lower()
+        for index, phrase in enumerate(["20 Aug 2024", "20 Aug, 2024", "20 Aug. 2024", "Aug 20th, 2024"]):
+            wrong_year = cp.ask(f"Was the {phrase} spill at WELL-0001 real oil?", "U-1", f"y-{index}")
+            assert "INS-SPILL-2026" not in wrong_year["text"]
+            assert "20 Aug 2024" in wrong_year["text"]
+            assert "no spill" in wrong_year["text"].lower()
 
         yearless = cp.ask("Was the 20 Aug spill at WELL-0001 real oil?", "U-1", "d")
         assert "INS-SPILL-2026" in yearless["text"] and "1.0" in yearless["text"]
