@@ -537,10 +537,15 @@ class Copilot:
         return {"text": txt, "visual": {"type": "table", "columns": list(rows[0].keys()) if rows else [], "rows": rows}, "citations": r["citations"], "wells": [x["Well"] for x in rows]}
 
     def costs(self, ws, q, pre=""):
-        p = period_from(q); y = p[0].year if p else TODAY.year
-        r = T.repair_costs(ws, y)
-        txt = pre + f"**Repair costs in {y}:** " + " · ".join(f"{x['asset_id']}: USD {x['total_usd']:,.0f} ({x['jobs']} jobs)" for x in r["rows"])
-        return {"text": txt, "visual": {"type": "bar", "x": [x["asset_id"] for x in r["rows"]], "series": [{"name": f"Repair cost {y} (USD)", "data": [x["total_usd"] for x in r["rows"]]}]}, "citations": [i for x in r["rows"] for i in x["maintenance_ids"]], "wells": ws}
+        from .query import parse_window
+        win = parse_window(q)
+        p = win[:2] if win else None
+        y = p[0].year if p else TODAY.year
+        whole_year = not p or win[2] == str(y) or (p[0] == dt.date(y, 1, 1) and p[1] == dt.date(y, 12, 31))
+        r = T.repair_costs(ws, y) if whole_year else T.repair_costs(ws, y, span=p)
+        label = f"in {y}" if whole_year else f"from {fmt(p[0])} to {fmt(p[1])}"
+        txt = pre + f"**Repair costs {label}:** " + " · ".join(f"{x['asset_id']}: USD {x['total_usd']:,.0f} ({x['jobs']} jobs)" for x in r["rows"])
+        return {"text": txt, "visual": {"type": "bar", "x": [x["asset_id"] for x in r["rows"]], "series": [{"name": f"Repair cost {label} (USD)", "data": [x["total_usd"] for x in r["rows"]]}]}, "citations": [i for x in r["rows"] for i in x["maintenance_ids"]], "wells": ws}
 
     def spill_dispute(self, w, q):
         bad = invalid_date_phrase(q)

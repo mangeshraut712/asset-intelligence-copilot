@@ -208,7 +208,8 @@ def parse_window(q):
         return s, end, f"last {n} {u}s ({fmt(s)} to {fmt(end)})"
     # "after last year" is this year to date, not the previous calendar year.
     if re.search(r"\bafter last year\b", ql):
-        return dt.date(TODAY.year, 1, 1), end, f"{TODAY.year} to date"
+        start = dt.date(TODAY.year, 1, 1)
+        return start, max(start, end), f"{TODAY.year} to date"
     # "before last year" is the year before last, like "before this year" is last year.
     if re.search(r"\bbefore last year\b", ql):
         y = TODAY.year - 2
@@ -217,7 +218,8 @@ def parse_window(q):
     if re.search(r"(?:last|past) (year|12 months)", ql): s = T.sub_months(end, 12); return s, end, f"last 12 months ({fmt(s)} to {fmt(end)})"
     # "after last month" is this month, not the rolling last-month window.
     if re.search(r"\bafter last month\b", ql):
-        return TODAY.replace(day=1), end, "this month"
+        start = TODAY.replace(day=1)
+        return start, max(start, end), "this month"
     # "before last month" is Jan 1 through the month before last, not the rolling last-month window.
     if re.search(r"\bbefore last month\b", ql):
         last_start = (TODAY.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
@@ -319,7 +321,7 @@ def parse_window(q):
     if re.search(r"\b(?:this|current) quarter\b|\bquarter[\s\u2010-\u2015\-]+to[\s\u2010-\u2015\-]+date\b|\bqtd\b", ql):
         k = (TODAY.month - 1) // 3 + 1
         s = dt.date(TODAY.year, 3 * k - 2, 1)
-        return s, end, f"Q{k} {TODAY.year} to date"
+        return s, max(s, end), f"Q{k} {TODAY.year} to date"
     if re.search(r"\b(?:last|past|previous|prior) quarter\b", ql):
         k = (TODAY.month - 1) // 3
         y = TODAY.year
@@ -335,7 +337,8 @@ def parse_window(q):
         y = TODAY.year - 1
         return dt.date(y, 1, 1), dt.date(y, 12, 31), str(y)
     if "this year" in ql or re.search(r"\byear[\s\u2010-\u2015\-]+to[\s\u2010-\u2015\-]+date\b", ql) or re.search(r"\bytd\b", ql):
-        return dt.date(TODAY.year, 1, 1), end, f"{TODAY.year} to date"
+        start = dt.date(TODAY.year, 1, 1)
+        return start, max(start, end), f"{TODAY.year} to date"
     if re.search(r"\b(?:last|previous|prior) year\b", ql): y = TODAY.year - 1; return dt.date(y, 1, 1), dt.date(y, 12, 31), str(y)
     if re.search(r"\btoday\b", ql): return TODAY, TODAY, "today"
     if re.search(r"\byesterday\b", ql): return end, end, "yesterday"
@@ -358,7 +361,8 @@ def parse_window(q):
         e = dt.date(s.year, 12, 31)
         return s, e, f"after this month ({fmt(s)} to {fmt(e)})"
     if "this month" in ql or re.search(r"\bmonth[\s\u2010-\u2015\-]+to[\s\u2010-\u2015\-]+date\b", ql) or re.search(r"\bmtd\b", ql):
-        return TODAY.replace(day=1), end, "this month"
+        start = TODAY.replace(day=1)
+        return start, max(start, end), "this month"
     mon3 = "|".join(k for k in MONTHS if len(k) == 3 or k == "sept")
     # Month + 4-digit year must be tried before Month + 1-2 day digits, otherwise
     # "December 2026" is consumed as "December 20".
