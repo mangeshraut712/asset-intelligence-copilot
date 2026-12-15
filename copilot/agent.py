@@ -300,7 +300,7 @@ class Copilot:
             pre = f"From your earlier conversation ({conv['ts'][:16]}: \"{conv['question']}\") the wells were {', '.join(ws)}. "
             if "cost" in ql or "spent" in ql: return self.costs(ws, q, pre)
             wells = ws
-        if "heatmap" in ql or ("by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
+        if "heatmap" in ql or (re.search(r"\b(?:spill|leak)", ql) and "by" in ql and "month" in ql and ("area" in ql or "block" in ql)): return self.heatmap(q)
         # "show" usually asks for records. A definition ("show me the definition of a reportable spill") does not.
         # Only definition words count; "definitely" or "definitive" is not a definition.
         definitional = re.search(r"\b(defin(?:e|es|ed|ing|itions?)?|what does|what is|how is)\b", ql)
