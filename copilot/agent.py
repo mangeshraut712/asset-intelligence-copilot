@@ -18,11 +18,11 @@ MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", 
 VISUALS = [("heatmap", "heatmap"), ("map", "map"), ("bar chart", "bar"), ("bar", "bar"), ("line chart", "line"), ("line", "line"), ("table", "table"), ("card", "card"), ("list", "table")]
 
 SIM_DAY = None  # evaluation can simulate "day N" so that "yesterday" works in one run
-_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(\d{4}))?", re.I)
+_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:[\s,.]+(\d{4}))?", re.I)
 # "2025 Oct 1" — year first. Checked before the other forms so the written year is kept.
 _YMD_RE = re.compile(r"(?<![\w-])((?:19|20)\d{2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?!\d)", re.I)
 _ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_MDY_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:,)?(?:\s+(\d{4}))?", re.I)
+_MDY_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,]+(\d{4}))?", re.I)
 _ZW_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\x00]")
 BLANK_TEXT = "Ask about a well, an area, spills, downtime, repairs, or a rule from the manuals. For example: \"Is WELL-0001 producing oil right now?\""
 
@@ -141,6 +141,25 @@ def partition_wells(c, wells):
     if not wells: return [], []
     found = {r["asset_id"] for r in c.execute(f"SELECT asset_id FROM wells WHERE asset_id IN ({','.join('?' * len(wells))})", tuple(wells))}
     return [w for w in wells if w in found], [w for w in wells if w not in found]
+
+def dated_spill_key(text):
+    """(date, lookup key) for a spill dispute.
+
+    A date that names its year must match that year. A yearless day ("20 Aug")
+    matches that month and day in any year. The key is None when there is no date.
+    """
+    dd = parse_date(text)
+    if not dd: return None, None
+    for rx, year_group in ((_YMD_RE, 1), (_DATE_RE, 3), (_ISO_RE, 1), (_MDY_RE, 3)):
+        m = rx.search(text or "")
+        if m and parse_date(m.group(0)) == dd:
+            wrote_year = bool(m.group(year_group))
+            return dd, (str(dd) if wrote_year else str(dd)[5:])
+    m = _NUM_RE.search(text or "")
+    if m and parse_date(m.group(0)) == dd:
+        wrote_year = bool(re.search(r"(?<!\d)\d{4}(?!\d)", m.group(1)))
+        return dd, (str(dd) if wrote_year else str(dd)[5:])
+    return dd, str(dd)[5:]
 
 def bad_date_answer(phrase):
     return {"text": f"\"{phrase}\" isn't a real calendar date. Use a date that exists, such as 15 Oct 2026.",
@@ -550,8 +569,10 @@ class Copilot:
     def spill_dispute(self, w, q):
         bad = invalid_date_phrase(q)
         if bad: return bad_date_answer(bad) | {"wells": [w]}
-        dd = parse_date(q); r = T.spill_detail(w, str(dd)[5:] if dd else None)
-        if "error" in r: return {"text": r["error"], "visual": None, "citations": [], "wells": [w]}
+        dd, key = dated_spill_key(q); r = T.spill_detail(w, key)
+        if "error" in r:
+            text = f"No spill is on record for {w} on {fmt(dd)}." if dd and key == str(dd) else (r["error"] if not dd else "No spill is on record for that date.")
+            return {"text": text, "visual": None, "citations": [], "wells": [w]}
         disagree = len(r["notes"]) >= 2
         txt = f"**{'Yes' if r['stands'] else 'No'}** — the AI flagged a {r['volume_bbl']} bbl spill at {r['inspection_id']} on {fmt(r['date'])} (\"{r['inspector_note']}\")."
         if r["notes"]:
