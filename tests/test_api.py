@@ -25,3 +25,25 @@ def test_missing_sample_is_404_not_500():
     r = TestClient(app, raise_server_exceptions=False).get("/samples/does-not-exist.jpg")
     assert r.status_code == 404
     assert c.get("/samples/inspection-WELL-0151.jpg").status_code == 200
+
+
+def test_model_failures_do_not_expose_exception_details(monkeypatch):
+    from copilot import gemma
+    def unavailable(*args, **kwargs):
+        raise RuntimeError('internal provider details')
+    monkeypatch.setattr(gemma, 'phrase', unavailable)
+    monkeypatch.setattr(gemma, 'describe_image', unavailable)
+    for response in [c.post('/api/phrase', json={'question': 'hi', 'text': 'hi'}),
+                     c.post('/api/vision', files={'file': ('small.jpg', b'img', 'image/jpeg')})]:
+        assert response.json() == {'ok': False, 'reason': 'The model service is unavailable. Please try again.'}
+
+
+def test_sample_symlinks_are_not_served(monkeypatch, tmp_path):
+    from copilot import server
+    samples = tmp_path / 'samples'
+    samples.mkdir()
+    outside = tmp_path / 'private.txt'
+    outside.write_text('private fixture')
+    (samples / 'linked.txt').symlink_to(outside)
+    monkeypatch.setattr(server, 'WEB', str(tmp_path))
+    assert c.get('/samples/linked.txt').status_code == 404

@@ -59,7 +59,7 @@ def evidence(ref):
             out["highlight"] = [l for l in text.splitlines() if re.search(r"contained|Not met|Action required|reportable|moderate|root cause", l, re.I)][:8]
         return out
     m = re.match(r"memory_(corrections|well_facts)#(\d+)", ref)
-    if m: r = c.execute(f"SELECT * FROM memory_{m.group(1)} WHERE id=?", (int(m.group(2)),)).fetchone(); return {"ref": ref, "kind": "runtime memory", "record": dict(r) if r else None}
+    if m: r = c.execute("SELECT * FROM memory_corrections WHERE id=?" if m.group(1) == "corrections" else "SELECT * FROM memory_well_facts WHERE id=?", (int(m.group(2)),)).fetchone(); return {"ref": ref, "kind": "runtime memory", "record": dict(r) if r else None}
     for pat, doc in DOCMAP:
         if re.search(pat, ref, re.I):
             d = c.execute("SELECT text FROM documents WHERE doc_id=?", (doc,)).fetchone()
@@ -67,7 +67,7 @@ def evidence(ref):
             pid = re.search(r"(SR|RC|WS)-0\d", ref); sec = re.search(r"§\s*(\d+)", ref)
             hl = []
             if pid: hl = [l for l in d["text"].splitlines() if pid.group(0) in l][:3]
-            elif sec: hl = [l for l in d["text"].splitlines() if re.match(rf"#+ {sec.group(1)}\.", l)]
+            elif sec: hl = [l for l in d["text"].splitlines() if re.match(rf"#+ {re.escape(sec.group(1))}\.", l)]
             elif "production" in ref.lower() or "producing" in ref.lower(): hl = [l for l in d["text"].splitlines() if "above" in l and "°C" in l][:2]
             return {"ref": ref, "kind": "document", "document": doc, "text": d["text"], "highlight": hl}
     return {"ref": ref, "kind": "note", "text": ref}

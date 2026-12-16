@@ -21,8 +21,9 @@ def index(): return FileResponse(os.path.join(WEB, "index.html"))
 
 @app.get("/samples/{name}")
 def sample(name: str):
-    p = os.path.join(WEB, "samples", os.path.basename(name))
-    if not os.path.isfile(p):
+    samples = {entry.name: entry.path for entry in os.scandir(os.path.join(WEB, "samples")) if entry.is_file(follow_symlinks=False)}
+    p = samples.get(name)
+    if p is None:
         raise HTTPException(status_code=404, detail="sample not found")
     return FileResponse(p)
 
@@ -47,7 +48,7 @@ class Phrase(BaseModel):
 def api_phrase(p: Phrase):
     from .gemma import phrase
     try: return phrase(p.question, p.text)
-    except Exception as e: return {"ok": False, "reason": str(e)[:200]}
+    except Exception: return {"ok": False, "reason": "The model service is unavailable. Please try again."}
 
 @app.post("/api/vision")
 async def api_vision(file: UploadFile = File(...), well: str = Form(""), user: str = Form("U-201")):
@@ -62,7 +63,7 @@ async def api_vision(file: UploadFile = File(...), well: str = Form(""), user: s
         if "error" not in s: ctx = f"Context from records: {well.upper()} latest inspection {s['last_inspection_id']} shows {'producing' if s['producing'] else 'not producing'}."
     try:
         r = describe_image(data, file.content_type or "image/jpeg", ctx); r["context"] = ctx; return r
-    except Exception as e: return {"ok": False, "reason": str(e)[:200]}
+    except Exception: return {"ok": False, "reason": "The model service is unavailable. Please try again."}
 
 @app.get("/api/healthz")
 def healthz(): return {"ok": True}
