@@ -111,7 +111,7 @@ def recall(cp, q, user, chat, area=None, mine=False):
 
 def pump_swap_statement(cp, q, user, w):
     c = cp.c; name = user_name(c, user); ql = q.lower()
-    m = re.match(r"\s*(\w{1,128}) (told me|said|says)", q)
+    m = re.match(r"(\w{1,128}) (told me|said|says)", q.lstrip())
     relayed = bool(m) and m.group(1).lower() not in ("i", "we")
     _, lots, _, rows = recalled_in_ground(c)
     onlist = next((r for r in rows if r["well"] == w), None)
