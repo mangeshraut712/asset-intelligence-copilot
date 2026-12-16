@@ -35,7 +35,7 @@ def sort_rows(c, user, rows):
 # ---------- private preferences ----------
 def save_pref(c, user, q):
     ql = q.lower(); p = prefs(c, user)
-    if re.search(r"sort .*by area", ql): p["sort_area_well"] = True
+    if re.search(r"sort [^\n]{0,256}by area", ql): p["sort_area_well"] = True
     if re.search(r"thousands", ql): p["cost_thousands"] = True
     c.execute("CREATE TABLE IF NOT EXISTS memory_prefs(user_id TEXT PRIMARY KEY, value TEXT)")
     c.execute("INSERT OR REPLACE INTO memory_prefs VALUES(?,?)", (user, json.dumps(p))); c.commit()
@@ -111,7 +111,7 @@ def recall(cp, q, user, chat, area=None, mine=False):
 
 def pump_swap_statement(cp, q, user, w):
     c = cp.c; name = user_name(c, user); ql = q.lower()
-    m = re.match(r"\s*(\w+) (told me|said|says)", q)
+    m = re.match(r"\s*(\w{1,128}) (told me|said|says)", q)
     relayed = bool(m) and m.group(1).lower() not in ("i", "we")
     _, lots, _, rows = recalled_in_ground(c)
     onlist = next((r for r in rows if r["well"] == w), None)
@@ -644,14 +644,14 @@ def dispatch(cp, q, user, chat, wells, area):
     if re.search(r"reservoir pressure|pressure (map|data|across)", ql): return unavailable(cp, q, "pressure")
     if re.search(r"produced the most oil|most oil|top (oil )?producer|best producer|highest production", ql): return unavailable(cp, q, "production")
     if wells and re.search(r"h2s reading|h2s level", ql): return h2s(cp, q, wells[0])
-    if re.search(r"operator note.*(gas)|gas.*(operator note)|gas odou?r report", ql) and re.search(r"deadline|in time|respon", ql): return gas_report(cp, q)
+    if re.search(r"operator note[^\n]{0,256}(gas)|gas[^\n]{0,256}(operator note)|gas odou?r report", ql) and re.search(r"deadline|in time|respon", ql): return gas_report(cp, q)
     if "bypass" in ql: return bypass(cp, q)
     if re.search(r"commission|regulator'?s? letter|the letter", ql): return letter(cp, q)
     if re.search(r"inspection and the operator notes disagree|disagree about whether", ql): return status_conflicts(cp, q)
     if re.search(r"cold weather|freeze|heat trace", ql): return cold(cp, q)
-    if re.search(r"sound or behave wrong|operators .*notes .*wells|rank .*likely to need a repair", ql): return note_risk(cp, q, user, chat)
+    if re.search(r"sound or behave wrong|operators [^\n]{0,256}notes [^\n]{0,256}wells|rank [^\n]{0,256}likely to need a repair", ql): return note_risk(cp, q, user, chat)
     if re.search(r"send a crew to first|which three would you send", ql): return crew_first(cp, q, user, chat)
     if re.search(r"waiting on|longer than the repair", ql): return delays(cp, q)
-    if re.search(r"region .*(hotter|warmer|colder)|runs hotter", ql): return regions(cp, q)
+    if re.search(r"region [^\n]{0,256}(hotter|warmer|colder)|runs hotter", ql): return regions(cp, q)
     if re.search(r"talked about today|discussed today", ql) and re.search(r"first", ql): return deal_first(cp, q, user, chat)
     return None

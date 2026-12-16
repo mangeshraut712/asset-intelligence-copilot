@@ -26,3 +26,10 @@ def test_briefing_and_evidence():
     b = {c["id"]: c for c in briefing()["cards"]}; assert b["fines"]["count"] == 2 and b["breaches"]["count"] > 0
     e = evidence("MNT-0001-029"); assert any("contained about 7 hours" in h for h in e["highlight"])
     assert evidence("Spill Response SOP SR-02")["highlight"]
+
+
+def test_date_phrases_with_explicit_bounds():
+    assert Q._date("September 2026") == dt.date(2026, 9, 1)
+    assert Q._date("21st September 2026") == dt.date(2026, 9, 21)
+    assert Q.parse_window("from 1 September 2026 through 30 September 2026")[:2] == (dt.date(2026, 9, 1), dt.date(2026, 9, 30))
+    assert Q._date("notamonthnamebeyondlimit 2026") is None

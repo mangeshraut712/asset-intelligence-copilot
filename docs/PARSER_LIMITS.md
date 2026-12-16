@@ -1,0 +1,3 @@
+# Deterministic parser bounds
+
+Natural-language routing is a heuristic, not arbitrary document search. Date endpoints accept up to 64 characters, month words up to 16 (all supported English month names fit), and routing keyword gaps up to 256 characters on the same line. Reported speaker names accept up to 128 word characters. Temperature windows accept up to six digits and 32 separating whitespace characters before the existing 1–520 week clamp. Longer phrases fall through to the existing fallback rather than searching unbounded gaps. These limits bound regex work without truncating stored questions.

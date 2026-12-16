@@ -60,12 +60,12 @@ def _date(s, default_year=None, prefer="dmy"):
             return dt.date(y, mo, 1)
     # Month + year must be tried before month + day, otherwise "October 2026"
     # is read as October 20 because the year matches \d{1,2} plus leftover digits.
-    m = re.match(r"([a-z]+) (\d{4})$", s)
+    m = re.match(r"([a-z]{1,16}) (\d{4})$", s)
     if m and m[1] in MONTHS:
         return dt.date(int(m[2]), MONTHS[m[1]], 1)
-    m = re.match(r"(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?", s) or None
+    m = re.match(r"(\d{1,2})(?:st|nd|rd|th)? ([a-z]{1,16})(?: (\d{4}))?", s) or None
     if m and m[2] in MONTHS: return _safe_date(m[3] or default_year or TODAY.year, MONTHS[m[2]], m[1])
-    m = re.match(r"([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?", s)
+    m = re.match(r"([a-z]{1,16}) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?", s)
     if m and m[1] in MONTHS: return _safe_date(m[3] or default_year or TODAY.year, MONTHS[m[1]], m[2])
     return None
 
@@ -75,7 +75,7 @@ def _is_month_year(s):
     m = re.match(r"^(\d{4})[-/](\d{1,2})$", s)
     if m:
         return 1 <= int(m[2]) <= 12
-    m = re.match(r"^([a-z]+) (\d{4})$", s)
+    m = re.match(r"^([a-z]{1,16}) (\d{4})$", s)
     return bool(m and m[1] in MONTHS)
 
 def _month_end(d):
@@ -159,7 +159,7 @@ def parse_window(q):
     end = TODAY - dt.timedelta(days=1)
     if re.search(r"right now|currently|at the moment|latest inspection", ql): return None
     # "1st to 15th October 2026" names the month only once, without "between" or "from".
-    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)(?:\s+(\d{4}))?", ql)
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{1,16})(?:\s+(\d{4}))?", ql)
     if m and m[3] in MONTHS:
         y = int(m[4]) if m[4] else TODAY.year
         a, b = _safe_date(y, MONTHS[m[3]], m[1]), _safe_date(y, MONTHS[m[3]], m[2])
@@ -170,7 +170,7 @@ def parse_window(q):
         if m[4]:
             return None
     # "between 15 and 20 October 2026" names the month only once.
-    m = re.search(r"between (\d{1,2})(?:st|nd|rd|th)? and (\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?(?:[?.,]|$| show| as | in a| on a)", ql)
+    m = re.search(r"between (\d{1,2})(?:st|nd|rd|th)? and (\d{1,2})(?:st|nd|rd|th)? ([a-z]{1,16})(?: (\d{4}))?(?:[?.,]|$| show| as | in a| on a)", ql)
     if m and m[3] in MONTHS:
         y = int(m[4]) if m[4] else TODAY.year
         a, b = _safe_date(y, MONTHS[m[3]], m[1]), _safe_date(y, MONTHS[m[3]], m[2])
@@ -180,20 +180,20 @@ def parse_window(q):
             return a, b, f"{fmt(a)} to {fmt(b)}"
         if m[4]:
             return None
-    m = re.search(r"between (.+?) and (.+?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
+    m = re.search(r"between (.{1,64}?) and (.{1,64}?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
     if m:
         rng = _closed_range(m[1], m[2])
         if rng:
             return rng
         if re.search(r"\d", m[1] + m[2]): return None  # a dated "between" that is not a real range
     # "from START to/through END" is a closed range, not "from START until yesterday".
-    m = re.search(r"(?:from|since) (.+?) (?:to|through|until|till) (.+?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
+    m = re.search(r"(?:from|since) (.{1,64}?) (?:to|through|until|till) (.{1,64}?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
     if m:
         rng = _closed_range(m[1], m[2])
         if rng:
             return rng
         if re.search(r"\d", m[1] + m[2]): return None
-    m = re.search(r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2} [a-z]+(?: \d{4})?|[a-z]+ \d{4}|[a-z]+ \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql)
+    m = re.search(r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2} [a-z]{1,16}(?: \d{4})?|[a-z]{1,16} \d{4}|[a-z]{1,16} \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql)
     if m:
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"

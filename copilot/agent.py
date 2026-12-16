@@ -311,7 +311,7 @@ class Copilot:
                     res["text"] += f"\n\nRecorded for {wells[0]} only. {', '.join(wells[1:])} need a separate note."
                     res["wells"] = [wells[0]]
                 return res
-        if re.search(r"(discussed|talked about|we looked at).*(yesterday|earlier|before|last time)|wells we discussed", ql):
+        if re.search(r"(discussed|talked about|we looked at)[^\n]{0,256}(yesterday|earlier|before|last time)|wells we discussed", ql):
             mm = re.search(r"\b(two|three|four|five|\d+) wells", ql)
             self._want_n = ({"two": 2, "three": 3, "four": 4, "five": 5}.get(mm.group(1)) or int(mm.group(1))) if mm and not mm.group(1).isalpha() or (mm and mm.group(1) in ("two", "three", "four", "five")) else None
             ws, conv = self.earlier_wells(user, chat, yesterday="yesterday" in ql)
@@ -329,15 +329,15 @@ class Copilot:
         if re.search(r"root.cause|\brca\b", ql): return self.rca(q, area, wells)
         if re.search(r"contain", ql): return self.containment(q, area)
         if re.search(r"report(ed)? to the regulator|reportable|needed a report|regulator report", ql): return self.reportable(q, area)
-        if re.search(r"rules?.*(broken|break|breach)|broken.*rules|compliance|violat", ql) and wells: return self.compliance(wells[0])
-        if wells and re.search(r"real oil|was the .*spill|really (a )?spill", ql): return self.spill_dispute(wells[0], q)
+        if re.search(r"rules?[^\n]{0,256}(broken|break|breach)|broken[^\n]{0,256}rules|compliance|violat", ql) and wells: return self.compliance(wells[0])
+        if wells and re.search(r"real oil|was the [^\n]{0,256}spill|really (a )?spill", ql): return self.spill_dispute(wells[0], q)
         if re.search(r"planned|scheduled downtime|shut.?in planned", ql) and wells: return self.planned(wells[0])
         if "cost" in ql and wells: return self.costs(wells, q)
         if wells and re.search(r"repair|maintenance|problem|issue|fail|broke|flowline|pump jack|rod string|downhole|separator|gearbox|history", ql) and not re.search(r"spill|temperature", ql):
             return self.repairs(q, wells[0])
         g = self.maybe_generic(q, wells, area)
         if g: return g
-        if re.search(r"down(time)?|days .*down|not producing.*(longest|most)", ql) and re.search(r"how many days|longest|most|downtime|days", ql):
+        if re.search(r"down(time)?|days [^\n]{0,256}down|not producing[^\n]{0,256}(longest|most)", ql) and re.search(r"how many days|longest|most|downtime|days", ql):
             return self.downtime(q, wells, area)
         if "spill" in ql: return self.spills(q, wells, area)
         if re.search(r"temperature|line chart|trend", ql) and wells: return self.temps(q, wells[0])
@@ -461,7 +461,7 @@ class Copilot:
         return {"text": txt, "visual": {"type": "table", "columns": [k for k in rows[0].keys() if k not in ("Lat", "Lon")] if rows else [], "rows": rows}, "citations": r["citations"] + ["T200/T350 manual production rule"], "wells": [x["Well"] for x in rows]}
 
     def temps(self, q, w):
-        m = re.search(r"(\d+)\s*weeks", q.lower()); n = int(m.group(1)) if m else 13
+        m = re.search(r"\b(\d{1,6})\s{0,32}weeks", q.lower()); n = int(m.group(1)) if m else 13
         n = max(1, min(n, 520))
         r = T.temp_series(w, n)
         if not r["points"]:
