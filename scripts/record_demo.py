@@ -1,6 +1,6 @@
 """Record the demo screen capture by driving the real UI with Playwright (1280x720), with on-screen cue overlays.
 Writes video/demo.mp4, video/demo.srt (cue timings), video/narration.txt (lines to read in your own voice). No synthetic voice."""
-import asyncio, json, os, subprocess, sys, time, glob, shutil
+import asyncio, json, os, subprocess, sys, time, glob
 from playwright.async_api import async_playwright
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/workspace/ahc-hackday/video"
 URL = os.environ.get("AIC_URL", "http://localhost:8000/")

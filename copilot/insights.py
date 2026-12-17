@@ -1,5 +1,5 @@
 """Proactive field briefing and evidence lookup."""
-import re, json, time
+import re, time
 from . import tools as T
 from .tools import fmt, TODAY
 from . import query as Q
