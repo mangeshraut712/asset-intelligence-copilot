@@ -1,6 +1,6 @@
 # Asset Intelligence Copilot
 
-[Open Asset Intelligence](https://mangeshraut712.github.io/asset-intelligence-copilot/)
+[Explore the well records](https://mangeshraut712.github.io/asset-intelligence-copilot/)
 
 FlytBase challenge · AI Hackers Collective × Hacktoberfest 2026 Hack Day · **open source (MIT) · powered by open-weight Gemma 4**
 
@@ -21,6 +21,10 @@ A chat copilot for oil-field operators. It answers plain-English questions about
 Docs: [system design (page 1)](docs/writeup.md) · [results (page 2)](docs/results.md) · [video script](docs/video/script.md) · [contributing](CONTRIBUTING.md)
 
 Runs locally (no hosted deployment). Open source under the [MIT License](LICENSE).
+
+Open Well 0001 and compare the inspection with the asset register. Check the correction record before counting spills.
+
+[Worked examples](results/examples_rules.md) · [Parser limits](docs/PARSER_LIMITS.md) · [Evaluation results](docs/results.md) · [All guides](docs/README.md)
 
 ## Gemma 4 (open-weight) in the LLM layer
 * **Default model:** Gemma 4 31B (`gemma-4-31b-it`), with Gemma 4 26B as fallback. Provider order: **Gemini API** (`GEMINI_API_KEY`), then OpenRouter (`OPENROUTER_API_KEY`, `google/gemma-4-31b-it:free`), then local Ollama (`AIC_LLM_BASE=http://localhost:11434/v1`, `gemma4:*`).
