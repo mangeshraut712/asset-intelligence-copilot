@@ -1,5 +1,7 @@
 # Asset Intelligence Copilot
 
+[Open Asset Intelligence](https://mangeshraut712.github.io/asset-intelligence-copilot/)
+
 FlytBase challenge · AI Hackers Collective × Hacktoberfest 2026 Hack Day · **open source (MIT) · powered by open-weight Gemma 4**
 
 A chat copilot for oil-field operators. It answers plain-English questions about wells with **numbers computed by deterministic tools, citations to record IDs and SOP passages, and a generated visual** (status card, table, line chart, bar chart, map, heatmap). It remembers shared facts about wells, keeps each user's conversations private, learns from corrections at the right scope (one inspection, or every well of a type) with provenance, and says so when people disagree with the data or with each other.
