@@ -1,5 +1,5 @@
 """Independent recomputation straight from the raw JSON files (no SQLite, no copilot code) to validate expected answers."""
-import json, glob, os, re, datetime as dt
+import json, glob, os, re
 from collections import Counter
 from conftest import DATA
 

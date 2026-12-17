@@ -337,7 +337,6 @@ def status_conflicts(cp, q):
 # ---------- OPS-5 freeze ----------
 def cold(cp, q):
     c = cp.c; an = anames(c); wl = wells(c)
-    from .agent import period_from
     y = TODAY.year - 1 if TODAY.month < 12 else TODAY.year
     s, e = dt.date(y, 12, 1), dt.date(y, 12, 31)
     miss = []
