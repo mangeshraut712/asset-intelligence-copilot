@@ -22,7 +22,10 @@ def build_synthetic_fleet(root):
         "teams": [{"team_id": "TEAM-NE", "name": "Northeast Production", "lead_user_id": "U-1"}],
     }))
     _write(os.path.join(fleet, "users.json"), json.dumps({
-        "users": [{"user_id": "U-1", "name": "Pat Lead", "role": "production_supervisor", "team_id": "TEAM-NE"}]
+        "users": [{"user_id": "U-1", "name": "Pat Lead", "role": "production_supervisor", "team_id": "TEAM-NE"}] + [
+            {"user_id": f"U-{i}", "name": f"Operator {i}", "role": "operator", "team_id": "TEAM-NE"}
+            for i in range(401, 410)
+        ]
     }))
     _write(os.path.join(fleet, "well-types", "T200.md"), (
         "# T200\n\nWhen **producing (active)**, the wellhead must stay at least **15 °C above** ambient.\n"
@@ -64,12 +67,11 @@ def build_synthetic_fleet(root):
         "method": "drone",
         "ambient_temp_c": 10.0,
         "wellhead_temp_c": 30.0,
-        "spill_detected": False,
+        "spill_detected": True, "spill_area_pct": 2, "spill_est_volume_bbl": 6,
     }) + "\n")
     return root
 
 _DATASET_DEPENDENT_MODULES = {
-    "test_api.py",
     "test_containment.py",
     "test_examples.py",
     "test_memory.py",
@@ -109,6 +111,7 @@ def pytest_collection_modifyitems(config, items):
         reason="requires FlytBase sample dataset; set AIC_DATA or clone sibling ../dataset/sample-data"
     )
     pure_files = {'test_area_id_direction.py', 'test_sept_abbreviation.py', 'test_month_day_dash_range.py', 'test_parse_date.py', 'test_current_quarter.py', 'test_from_month_year.py', 'test_half_of_month.py', 'test_last_n_quarters.py', 'test_search_docs.py', 'test_yearless_slash_range.py', 'test_last_fortnight.py', 'test_ordinal_day_range.py', 'test_on_date_window.py', 'test_gemma_guard.py', 'test_month_dash_range.py', 'test_closed_range_consistency.py', 'test_relative_windows.py', 'test_mtd_wtd.py', 'test_ordinal_quarter.py', 'test_year_to_date.py', 'test_before_this_year.py', 'test_day_of_month.py', 'test_between_year_crossing.py', 'test_cost_window.py', 'test_before_last_month.py', 'test_final_logic.py', 'test_evidence_lookup.py', 'test_month_day_through_range.py', 'test_between_month_year.py', 'test_area_month_route.py', 'test_date_through_date.py', 'test_reset_memory.py', 'test_lookup_routing.py', 'test_week_quarter_windows.py', 'test_year_first_month_day.py', 'test_field_scope_label.py', 'test_previous_prior_windows.py', 'test_downtime_open_repair.py', 'test_t500_esp_rca.py', 'test_after_last_month.py', 'test_before_this_month.py', 'test_spill_dispute_date.py', 'test_definition_routing.py', 'test_spill_compliance_nulls.py', 'test_between_bare_months.py', 'test_after_last_year.py', 'test_now.py', 'test_rules_parse.py', 'test_month_abbreviation_period.py', 'test_month_year_not_day.py', 'test_between_days_of_month.py', 'test_future_month_not_inverted.py', 'test_after_this_month.py', 'test_during_year_month.py', 'test_from_to_range.py', 'test_between_mixed_month_year.py', 'test_parse_contained_hours.py'}
+    pure_files.update({'test_api.py', 'test_eval_runner_input.py'})
     for item in items:
         if item.path.name in pure_files:
             continue
