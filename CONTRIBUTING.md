@@ -37,3 +37,7 @@ Add a test for any bug fix (see `tests/test_containment.py` for an example regre
 CI: `docs/ci-workflow.yml` is a GitHub Actions workflow; copy it to `.github/workflows/ci.yml` (needs a token with the `workflow` scope).
 
 By contributing you agree your work is released under the MIT License.
+
+## Documentation map
+
+See [REPOSITORY_GUIDE.md](REPOSITORY_GUIDE.md) for project references and documentation maintenance rules.

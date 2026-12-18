@@ -224,3 +224,5 @@ What is still open after the post-submission work (details in `docs/results.md`)
 See [CONTRIBUTING.md](CONTRIBUTING.md); issue and PR templates are in `.github/`. Released under the [MIT License](LICENSE) © 2026 Mangesh Raut.
 
 **CI:** the workflow is in `docs/ci-workflow.yml`. Copy it to `.github/workflows/ci.yml`; pushing it needs a token with the `workflow` scope.
+
+[Repository guide](REPOSITORY_GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
