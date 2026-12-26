@@ -132,6 +132,8 @@ def test_future_workday_updates_are_stored_but_questions_are_not(fresh):
     result = agent.ask(update)
     assert "Noted for everyone" in result["text"]
     for question in (
+        "WELL-0001 will you show spills for the last 3 weekdays",
+        "WELL-0001 and WELL-0007 will you list repairs for the last two workdays",
         "Will WELL-0001 be shut in after the last business day of October?",
         "WELL-0001 will be shut in after the last business day of October?",
         "How many spills at WELL-0001 in the last 3 weekdays?",
@@ -147,6 +149,7 @@ def test_workday_context_preserves_current_status_lookups(fresh):
     agent = Copilot()
     for lookup in (
         "Is WELL-0001 producing oil right now",
+        "Is WELL-0001 producing oil, right now",
         "Is WELL-0001 currently running,",
         "What is the status of WELL-0001 right now",
         "What's the current status of WELL-0001",
@@ -158,3 +161,30 @@ def test_workday_context_preserves_current_status_lookups(fresh):
     for lookup in ("What was WELL-0001's status", "How many spills at WELL-0001",
                    "What is WELL-0001's average temperature right now"):
         assert "calendar days" in agent.ask(f"{lookup} after the last two business days?")["text"]
+
+
+def test_reportable_spills_use_the_requested_period_instead_of_ninety_days(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    default = agent.ask("Which spills needed a report to the regulator?")
+    assert default["visual"]["rows"]
+    for period, days in (("prior 3 days", 3), ("previous two weeks", 14), ("past eleven days", 11)):
+        actual = agent.ask(f"Which spills in the {period} needed a report to the regulator?")
+        reference = agent.ask(f"Which spills in the last {days} days needed a report to the regulator?")
+        assert actual["visual"]["rows"] == reference["visual"]["rows"], period
+        assert actual["citations"] == reference["citations"]
+        assert "last 90 days" not in actual["text"]
+        assert actual["visual"]["rows"] != default["visual"]["rows"]
+
+
+def test_workday_context_does_not_discard_a_team_rule(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    rule = "Note for all T200 wells: RCA after 2 repairs starting last business day."
+    assert "Recorded a team rule" in agent.ask(rule)["text"]
+    query = agent.ask("How many repairs for all T200 wells in the last business day?")
+    assert "calendar days" in query["text"]
+    rules = agent.c.execute("SELECT well_type, value FROM memory_type_rules").fetchall()
+    assert [(row[0], int(row[1])) for row in rules] == [("T200", 2)]

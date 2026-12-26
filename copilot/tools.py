@@ -297,8 +297,10 @@ def compliance(asset_id, months=12):
     res["fines_open"] = sum(i.get("fine") or 0 for i in res["open"])
     return res
 
-def containment_breaches(area, days=90):
-    c = db(); s, e = window(days=days); ids = [w["asset_id"] for w in wells_in(c, area_id(c, area))]
+def containment_breaches(area, days=90, *, span=None):
+    c = db()
+    s, e = span if span is not None else window(days=days)
+    ids = [w["asset_id"] for w in wells_in(c, area_id(c, area))]
     lim, src = rule(c, "SR-02.hours", 4); out = []
     for r in spill_rows(c, ids, s, e):
         m = c.execute("SELECT * FROM maintenance WHERE triggered_by_inspection_id=? AND contained_hours IS NOT NULL", (r["inspection_id"],)).fetchone()
@@ -306,8 +308,11 @@ def containment_breaches(area, days=90):
             out.append({"asset_id": r["asset_id"], "date": r["date"], "inspection_id": r["inspection_id"], "volume_bbl": r["spill_est_volume_bbl"], "contained_hours": m["contained_hours"], "report": m["maintenance_id"]})
     return {"area": area_name(c, area_id(c, area)), "limit_h": lim, "rows": out, "citations": [x["report"] for x in out] + [x["inspection_id"] for x in out] + [src]}
 
-def reportable_spills(area, days=90):
-    c = db(); s, e = window(days=days); ids = [w["asset_id"] for w in wells_in(c, area_id(c, area))]
+def reportable_spills(area, days=90, *, span=None):
+    """Use the requested inclusive date span or the rolling day-count default."""
+    c = db()
+    s, e = span if span is not None else window(days=days)
+    ids = [w["asset_id"] for w in wells_in(c, area_id(c, area))]
     rep, _ = rule(c, "spill.reportable_bbl", 5); out = []
     for r in spill_rows(c, ids, s, e):
         if (r["spill_est_volume_bbl"] or 0) >= rep:

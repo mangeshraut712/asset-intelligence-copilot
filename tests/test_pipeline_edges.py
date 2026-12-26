@@ -166,7 +166,7 @@ def test_mixed_well_ids_keep_the_known_one(fresh):
 
 
 def test_joint_future_workday_note_keeps_the_first_well_only(fresh):
-    note = agent.Copilot().ask("WELL-0001 and WELL-0007 will be shut in after the last business day of October.")
+    note = agent.Copilot().ask("Note that WELL-0001 and WELL-0007 will be shut in after the last business day of October.")
     assert "separate note" in note["text"] and "WELL-0007" in note["text"]
     assert [row["asset_id"] for row in T.db().execute("SELECT asset_id FROM memory_well_facts")] == ["WELL-0001"]
 

@@ -38,3 +38,14 @@ def test_well_0001_answer_labels_every_sr02_line(fresh):
     assert all(re.search(r"INS-0001-0\d{3}", l) for l in lines), lines
     assert any("about 7 h" in l and "INS-0001-0185" in l for l in lines)
     assert any("about 1.7 h" in l and "INS-0001-0201" in l for l in lines)
+
+
+def test_prior_months_include_the_june_containment_breach(fresh):
+    agent = Copilot()
+    query = "Which spills were not contained within the SOP time limit"
+    default = agent.ask(query + "?")
+    extended = agent.ask(query + " in the prior six months?")
+    assert "INS-0001-0185" not in default["citations"]
+    assert "INS-0001-0185" in extended["citations"]
+    assert "MNT-0001-029" in extended["citations"]
+    assert "last 6 months" in extended["text"]
