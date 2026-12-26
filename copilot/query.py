@@ -90,23 +90,20 @@ def _closed_range(left, right):
     """Inclusive start/end from two date phrases, including whole months when given as month-year."""
     # One unambiguous numeric end (12/31/2025) fixes the order for the other (1/2/2026).
     prefer = _numeric_order(left) or _numeric_order(right) or "dmy"
-    a, b = _date(left, prefer=prefer), _date(right, prefer=prefer)
-    if a and b and a.month > b.month and not _has_year(left) and not _has_year(right):
-        # Yearless days that wrap ("Dec 30 to Jan 2") run forward into the next year,
-        # like bare months do, instead of being swapped into an almost-full-year window.
-        b = _safe_date(b.year + 1, b.month, b.day) or b
-    elif a and b and _has_year(left) != _has_year(right):
-        # A yearless end takes its year from the other end ("30 Dec 2025 to 2 Jan"),
-        # rolling over only when the months wrap; same-month reversals are swapped below.
-        if _has_year(left):
-            b2 = _date(right, default_year=a.year, prefer=prefer)
-            if b2 and b2.month < a.month: b2 = _safe_date(b2.year + 1, b2.month, b2.day)
-            b = b2 or b
-        else:
-            a2 = _date(left, default_year=b.year, prefer=prefer)
-            if a2 and a2.month > b.month: a2 = _safe_date(a2.year - 1, a2.month, a2.day)
-            a = a2 or a
+    left_year, right_year = _has_year(left), _has_year(right)
+    # When only one year is supplied, read the other month/day in a leap year
+    # first. Validate it against the actual year after resolving a December wrap.
+    a = _date(left, default_year=2000 if right_year and not left_year else None, prefer=prefer)
+    b = _date(right, default_year=2000 if left_year and not right_year else None, prefer=prefer)
     if a and b:
+        if left_year and not right_year:
+            b = _safe_date(a.year + int(b.month < a.month), b.month, b.day)
+        elif right_year and not left_year:
+            a = _safe_date(b.year - int(a.month > b.month), a.month, a.day)
+        elif not left_year and not right_year and a.month > b.month:
+            b = _safe_date(b.year + 1, b.month, b.day)
+        if not a or not b:
+            return None
         if _is_month_year(left):
             a = dt.date(a.year, a.month, 1)
         if _is_month_year(right):
@@ -197,7 +194,7 @@ def parse_window(q, *, explicit_only=False):
         if m[4]:
             return None
     # A dot within a numeric date is a separator, not the end of the question.
-    range_end = r"(?:[?,]|\.(?!\d)|$| show| as | in [a-z]| on a)"
+    range_end = r"(?:[?,]|\.(?!\d)|$| show| as | in [a-z]| on a| for | (?:at|on) well-\d{4}\b)"
     m = re.search(r"between (.{1,64}?) and (.{1,64}?)" + range_end, ql)
     if m:
         rng = _closed_range(m[1], m[2])
@@ -211,7 +208,14 @@ def parse_window(q, *, explicit_only=False):
         if rng:
             return rng
         if re.search(r"\d", m[1] + m[2]): return None
-    m = re.search(r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}(?:st|nd|rd|th)? [a-z]{1,16}(?: \d{4})?|[a-z]{1,16} \d{4}|[a-z]{1,16} \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql)
+    # Only interpret an ordinal as a day here when a month follows it.
+    # Leave "1st quarter" and "1st of October" to their own parsers below.
+    m = re.search(
+        r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|"
+        rf"{day} (?:{months})\b(?: \d{{4}})?|"
+        r"\d{1,2} [a-z]{1,16}(?: \d{4})?|[a-z]{1,16} \d{4}|"
+        r"[a-z]{1,16} \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql,
+    )
     if m:
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"

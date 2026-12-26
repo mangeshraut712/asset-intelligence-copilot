@@ -66,3 +66,39 @@ def test_spill_totals_use_the_punctuated_range(fresh):
     ):
         answer = Copilot().ask(f"How many spills {period}?")
         assert expected in answer["text"]
+
+
+def test_range_inherits_the_year_before_validating_leap_day(monkeypatch):
+    leap = dt.date(2024, 2, 29)
+    for year in (2024, 2026):
+        monkeypatch.setattr(Q, "TODAY", dt.date(year, 10, 17))
+        assert Q.parse_window("between Feb 29 and Mar 1, 2024")[:2] == (leap, dt.date(2024, 3, 1))
+        assert Q.parse_window("from Dec 31, 2023 to Feb 29")[:2] == (dt.date(2023, 12, 31), leap)
+        assert Q.parse_window("between 29.02 and 01.03.2024")[:2] == (leap, dt.date(2024, 3, 1))
+        assert Q.parse_window("from Feb 28, 2025 to Feb 29") is None
+        assert Q.parse_window("between Feb 29 and Mar 1, 2025") is None
+
+
+def test_dotted_date_range_keeps_a_trailing_well_scope(fresh):
+    from copilot.agent import Copilot
+
+    for period in ("from 02.10.2026 to 05.10.2026", "between 02.10.2026 and 05.10.2026"):
+        before = Copilot().ask(f"How many spills for WELL-0001 {period}?")
+        after = Copilot().ask(f"How many spills {period} for WELL-0001?")
+        assert "2 Oct 2026 to 5 Oct 2026" in after["text"]
+        assert "WELL-0001" in after["text"]
+        assert after["text"] == before["text"]
+        assert after["citations"] == before["citations"]
+
+
+def test_trailing_well_number_does_not_supply_a_year():
+    for preposition in ("for", "on", "at"):
+        phrase = f"between Dec 30 and Jan 2 {preposition} WELL-0001"
+        assert Q.parse_window(phrase)[:2] == (dt.date(2026, 12, 30), dt.date(2027, 1, 2))
+
+
+def test_from_and_since_do_not_consume_non_month_ordinals():
+    assert Q.parse_window("from 1st quarter 2026") == Q.parse_window("Q1 2026")
+    assert Q.parse_window("since 2nd quarter of 2025") == Q.parse_window("Q2 2025")
+    assert Q.parse_window("since 1st of October") == Q.parse_window("on October 1")
+    assert Q.parse_window("from 1st Oct., 2025") == Q.parse_window("from 1 Oct 2025")
