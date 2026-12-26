@@ -88,6 +88,15 @@ def _month_only(s):
 
 def _closed_range(left, right):
     """Inclusive start/end from two date phrases, including whole months when given as month-year."""
+    # "January through March for 2025" assigns the year to the end,
+    # just like "January through March 2025". Keep numeric date order intact.
+    suffix = re.fullmatch(r"(.+?) for (?:(?:the )?year )?(\d{4})", right)
+    if suffix:
+        end, year = suffix.groups()
+        if year == "0000" or _has_year(end):
+            return None
+        separator = "/" if re.fullmatch(r"\d{1,2}[-/.]\d{1,2}", end) else " "
+        right = end + separator + year
     # One unambiguous numeric end (12/31/2025) fixes the order for the other (1/2/2026).
     prefer = _numeric_order(left) or _numeric_order(right) or "dmy"
     left_year, right_year = _has_year(left), _has_year(right)
@@ -134,7 +143,8 @@ def _closed_range(left, right):
         # A bare start month later in the calendar belongs to the previous year
         # ("between Nov and Jan 2027" -> Nov 2026, not Nov 2027 swapped).
         start_year = b.year - 1 if ma > b.month else b.year
-        a = dt.date(start_year, ma, 1)
+        a = _safe_date(start_year, ma, 1)
+        if not a: return None
         if a > b:
             a, b = b, a
         return a, b, f"{fmt(a)} to {fmt(b)}"
@@ -194,7 +204,9 @@ def parse_window(q, *, explicit_only=False):
         if m[4]:
             return None
     # A dot within a numeric date is a separator, not the end of the question.
-    range_end = r"(?:[?,]|\.(?!\d)|$| show| as | in [a-z]| on a| for | (?:at|on) well-\d{4}\b)"
+    # "for 2025" qualifies the dates, while "for WELL-0001" starts a scope.
+    range_end = (r"(?:[?,]|\.(?!\d)|$| show| as | in [a-z]| on a| by |"
+                 r" for (?!\d|(?:the )?year\b)| (?:at|on) well-\d{4}\b)")
     m = re.search(r"between (.{1,64}?) and (.{1,64}?)" + range_end, ql)
     if m:
         rng = _closed_range(m[1], m[2])

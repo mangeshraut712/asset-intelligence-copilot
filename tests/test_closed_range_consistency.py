@@ -102,3 +102,25 @@ def test_from_and_since_do_not_consume_non_month_ordinals():
     assert Q.parse_window("since 2nd quarter of 2025") == Q.parse_window("Q2 2025")
     assert Q.parse_window("since 1st of October") == Q.parse_window("on October 1")
     assert Q.parse_window("from 1st Oct., 2025") == Q.parse_window("from 1 Oct 2025")
+
+
+def test_trailing_year_qualifies_the_range_instead_of_ending_it():
+    for phrase in ("from January through March for 2025", "between Jan and Mar for the year 2025",
+                   "between January and March for 2025 for WELL-0001"):
+        assert Q.parse_window(phrase)[:2] == (dt.date(2025, 1, 1), dt.date(2025, 3, 31))
+    assert Q.parse_window("between Dec 31 and Jan 2 for 2026")[:2] == NYE
+    assert Q.parse_window("from 31.12 to 02.01 for 2026")[:2] == NYE
+    assert Q.parse_window("from January through March for 0000") is None
+    assert Q.parse_window("between December and March for 0001") is None
+    assert Q.parse_window("between Jan 1 and Mar 1 for 2025 by area")[:2] == (
+        dt.date(2025, 1, 1), dt.date(2025, 3, 1)
+    )
+    assert Q.parse_window("from January through March for T200") == Q.parse_window("from January through March")
+
+
+def test_year_qualifier_and_well_scope_stay_distinct(fresh):
+    from copilot.agent import Copilot
+
+    answer = Copilot().ask("How many spills from September through October for 2025 for WELL-0001?")
+    assert "1 Sep 2025 to 31 Oct 2025" in answer["text"]
+    assert "WELL-0001" in answer["text"]
