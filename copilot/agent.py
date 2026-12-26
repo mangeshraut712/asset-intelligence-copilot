@@ -127,12 +127,13 @@ TYPE_RULE_THRESHOLD = re.compile(r"\bafter (\d+|two|three|four|one) repairs\b", 
 
 def is_workday_rule_update(q, workday):
     """Separate an effective-date clause from the rule without changing the stored note."""
-    effective = re.search(r"\b(?:effective(?: as of| from)?|starting|as of) (?:the )?$",
+    effective = re.search(r"\b(?:(?:effective|starting)(?: as of| from| on)?|as of) (?:the )?$",
                           q[:workday.start()], re.I)
     if not effective or is_question(q, []):
         return False
-    before = q[:effective.start()].rstrip(" ,")
-    after = q[workday.end():].lstrip(" ,")
+    separators = " ,:;-–—"
+    before = q[:effective.start()].rstrip(separators)
+    after = q[workday.end():].lstrip(separators)
     rule = f"{before} {after}".strip()
     if not TYPE_RULE_THRESHOLD.search(rule) or is_question(rule, []):
         return False

@@ -271,3 +271,32 @@ def test_workday_effective_date_can_precede_a_team_rule(fresh):
         assert "calendar days" in agent.ask(query)["text"], query
     rows = agent.c.execute("SELECT value, text FROM memory_type_rules ORDER BY id").fetchall()
     assert [(int(value), text) for value, text in rows] == list(zip((2, 3, 4), notes))
+
+
+def test_effective_date_connectors_keep_the_original_rule_note(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    notes = (
+        "Starting on the last business day, all T200 wells require RCA after 2 repairs.",
+        "Starting from the previous workday, all T200 wells require RCA after 3 repairs.",
+        "Effective on the last weekday, all T200 wells require RCA after 4 repairs.",
+    )
+    for note in notes:
+        assert "Recorded a team rule" in agent.ask(note)["text"], note
+    rows = agent.c.execute("SELECT text FROM memory_type_rules ORDER BY id").fetchall()
+    assert [row[0] for row in rows] == list(notes)
+
+
+def test_effective_date_separators_do_not_turn_lookups_into_rules(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for count, separator in enumerate((":", ";", " -", " –", " —"), start=2):
+        date = f"Effective last business day{separator}"
+        note = f"{date} all T200 wells require RCA after {count} repairs."
+        assert "Recorded a team rule" in agent.ask(note)["text"], note
+        query = f"{date} show all T200 wells requiring RCA after 9 repairs"
+        assert "calendar days" in agent.ask(query)["text"], query
+    rows = agent.c.execute("SELECT value FROM memory_type_rules ORDER BY id").fetchall()
+    assert [int(row[0]) for row in rows] == [2, 3, 4, 5, 6]
