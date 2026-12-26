@@ -131,11 +131,15 @@ def needs_workday_clarification(q):
     if not Q.WORKDAY_WINDOW.search(q):
         return False
     wells = WELL_RE.findall(q)
-    if (not wells and not is_question(q, wells) and re.search(r"\ball t\d{3} wells\b", q, re.I)
-            and TYPE_RULE_THRESHOLD.search(q)):
-        return False  # The team rule stores a repair threshold, not a date range.
     if not wells:
-        return True
+        # A threshold alone can be a search filter. Only an explicit rule
+        # declaration should reach the shared team-rule writer.
+        declaration = re.match(
+            r"^(?:(?:please )?note for )?all t\d{3} wells[:,]? "
+            r"(?:rca after |root[- ]cause analysis after |our team (?:now )?wants |"
+            r"(?:must|should|will) (?:have|require|undergo) )", q, re.I
+        )
+        return not (declaration and TYPE_RULE_THRESHOLD.search(q) and not is_question(q, wells))
     # A keyword request may lack punctuation. Require a plan, not just
     # "will" (as in "WELL-0001 will you list repairs ...").
     if not is_question(q, wells):

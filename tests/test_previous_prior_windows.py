@@ -232,3 +232,20 @@ def test_type_rule_updates_do_not_depend_on_a_note_prefix(fresh):
     for prefix, count in (("Please note for all", 2), ("All", 3)):
         note = f"{prefix} T200 wells: RCA after {count} repairs starting last business day."
         assert "Recorded a team rule" in agent.ask(note)["text"]
+
+
+def test_workday_repair_lookups_cannot_replace_a_team_threshold(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    agent.ask("Note for all T200 wells: RCA after 2 repairs.")
+    for request in (
+        "Please show all T200 wells after 3 repairs during the last business day",
+        "Repairs for all T200 wells after 3 repairs last workday",
+        "All T200 wells after 3 repairs in the previous two weekdays",
+        "All T200 wells: list RCA after 3 repairs last business day",
+    ):
+        result = agent.ask(request)
+        assert "calendar days" in result["text"], request
+    rules = agent.c.execute("SELECT value FROM memory_type_rules").fetchall()
+    assert [int(row[0]) for row in rules] == [2]
