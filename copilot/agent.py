@@ -125,15 +125,34 @@ def is_question(q, wells):
 def needs_workday_clarification(q):
     from . import query as Q
 
-    if not Q.has_workday_window(q):
+    if not Q.WORKDAY_WINDOW.search(q):
         return False
     wells = WELL_RE.findall(q)
-    # Let the router record corrections and shared facts as usual.
-    if wells and not is_question(q, wells):
-        return False
-    if wells and re.search(r"\b(?:status|currently|right now|latest inspection)\b", q, re.I) and Q.parse_metric(q) in (None, "not_producing"):
-        return False
-    return True
+    if len(wells) != 1:
+        return True
+    # A keyword query can lack both a question mark and a leading verb.
+    # Require evidence of a statement before allowing a shared-memory write.
+    if not is_question(q, wells):
+        statement = re.match(
+            r"^(?:note (?:that )?|remember (?:that )?)?well-\d{4}\s+"
+            r"(?:is|was|has been|went|stopped|started|restarted|failed|leaked|needs)\b", q, re.I
+        )
+        correction = re.search(r"\b(?:wrong|faulty|re-?measured|measured|estimated|correct(?:ed)?)\b", q, re.I)
+        return not (statement or (correction and _CORRECTION_MEASUREMENT_RE.search(q.translate(_CORRECTION_TRANSLATION))))
+
+    # Only a present-tense lookup can treat a preceding period as context.
+    # "Status over the last three weekdays" still asks for a time series.
+    parts = re.split(r"\s+(?:after|following)\s+", q, maxsplit=1, flags=re.I)
+    if len(parts) != 2:
+        return True
+    context = re.sub(r"^the\s+", "", parts[1].rstrip("?.! "), flags=re.I)
+    if not Q.WORKDAY_WINDOW.fullmatch(context):
+        return True
+    return not re.fullmatch(
+        r"(?:what is (?:the )?(?:current )?status of well-\d{4}|"
+        r"is well-\d{4} (?:currently )?(?:not )?(?:producing|running|down|offline)(?: right now| now)?)",
+        parts[0], re.I
+    )
 
 
 def looks_like_lookup(q, wells):

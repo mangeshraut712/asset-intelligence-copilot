@@ -150,19 +150,17 @@ def _cap_end(s, e, end):
     return e if s > end else min(e, end)
 
 
-def has_workday_window(q):
-    """Recognize relative workday spans before matching a shorter calendar unit."""
-    return bool(re.search(
-        r"\b(?:last|past|previous|prior)\s+"
-        r"(?:\w+(?:['’]s)?\s+){0,4}"
-        r"(?:week|work|business|working)[\s\u2010-\u2015-]*days?\b", q, re.I
-    ))
+WORKDAY_WINDOW = re.compile(
+    r"\b(?:last|past|previous|prior)\s+"
+    r"(?:\w+(?:['’]s)?\s+){0,4}"
+    r"(?:week|work|business|working)[\s\u2010-\u2015-]*days?\b", re.I
+)
 
 
 def parse_window(q):
     """Return (start, end, label) or None. 'last N' windows end yesterday (the last full day before today)."""
     ql = q.lower()
-    if has_workday_window(ql): return None
+    if WORKDAY_WINDOW.search(ql): return None
     # "Oct. 15, 2026" / "Sept. 2026": a period after a month abbreviation is punctuation, not part of the name.
     ql = re.sub(rf"\b({'|'.join(re.escape(m) for m in MONTHS)})\.", r"\1 ", ql)
     ql = re.sub(r"\s+", " ", ql).strip()

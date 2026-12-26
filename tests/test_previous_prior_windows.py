@@ -97,3 +97,27 @@ def test_workday_mentions_do_not_block_well_updates_or_current_status(fresh):
     assert "WELL-0001" in current["text"] and current["citations"]
     correction = agent.ask("WELL-0001 reading on 1 October 2026 was wrong, remeasured 32 °C last business day.")
     assert "32" in correction["text"] and correction["citations"]
+
+
+def test_workday_requests_never_become_shared_facts(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for question in (
+        "Please show spills at WELL-0001 for the last 3 weekdays",
+        "WELL-0001 total downtime over the last couple of full business days",
+        "Give me the temperature trend for WELL-0001 over the last two weekdays right now",
+        "What was WELL-0001 status over the last 3 business days?",
+        "Was WELL-0001 producing during the last two weekdays according to the latest inspection?",
+    ):
+        result = agent.ask(question)
+        assert "calendar days" in result["text"], question
+        assert not result["citations"] and not result["visual"]
+    assert agent.c.execute("SELECT count(*) FROM memory_well_facts").fetchone()[0] == 0
+
+
+def test_current_negative_status_after_workdays_is_a_lookup(fresh):
+    from copilot.agent import Copilot
+
+    result = Copilot().ask("Is WELL-0001 not producing right now after the last 3 business days?")
+    assert "Latest inspection" in result["text"] and result["citations"]
