@@ -49,3 +49,13 @@ def test_eleven_weeks_matches_numeric_count():
 def test_counted_windows_ignore_partial_words_and_invalid_counts():
     for period in ("last 3 weekdays", "last 0 days"):
         assert Q.parse_window(f"downtime {period}") is None
+
+
+def test_zero_count_requests_clarification_before_default_aggregation(fresh):
+    from copilot.agent import Copilot
+
+    for question in ("downtime last 0 days", "spills prior 00 weeks", "repair cost past 0 months"):
+        result = Copilot().ask(question)
+        assert "positive" in result["text"]
+        assert not result["citations"]
+        assert not result["visual"]

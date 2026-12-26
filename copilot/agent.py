@@ -237,6 +237,11 @@ class Copilot:
         if question_is_blank(question):
             self.confident = False
             return self._finish({"text": BLANK_TEXT, "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
+        # A missing window tells the tools to use defaults, sometimes all records.
+        if re.search(r"\b(?:last|past|previous|prior)\s+0+\s+(?:day|week|month|year|quarter)s?\b", question, re.I):
+            self.confident = False
+            return self._finish({"text": "Please specify a positive time span, such as the last 7 days.",
+                                 "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
         mode = os.environ.get("AIC_LLM", "auto")
         self.confident = True
         res = None if mode == "force" else self.route(question, user, chat)
