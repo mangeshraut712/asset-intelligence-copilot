@@ -39,3 +39,30 @@ def test_mixed_year_same_month_does_not_roll_a_year():
     assert Q.parse_window("downtime between 5 Oct and 1 Oct 2026")[:2] == oct_1_5
     assert Q.parse_window("downtime between 5 Oct 2026 and 1 Oct")[:2] == oct_1_5
     assert Q.parse_window("downtime between 15 Oct and October 2026")[:2] == (dt.date(2026, 10, 15), dt.date(2026, 10, 31))
+
+
+def test_comma_year_stays_with_the_range_endpoint():
+    for phrase in ("between Dec 31 and Jan. 2, 2026", "from Dec 31 through January 2nd, 2026.",
+                   "between 31 Dec and 2 Jan, 2026, show spills", "between 31 Dec and 2 Jan., 2026"):
+        assert Q.parse_window(phrase)[:2] == NYE
+    assert Q.parse_window("spills since Sept. 18, 2025")[0] == dt.date(2025, 9, 18)
+    assert Q.parse_window("from 1st October, 2025")[:2] == (dt.date(2025, 10, 1), dt.date(2026, 10, 16))
+    assert Q.parse_window("between Feb 1 and Feb 29, 2025") is None
+
+
+def test_dots_inside_dates_do_not_end_the_range():
+    for phrase in ("between 31.12.2025 and 02.01.2026?", "from 2025.12.31 to 2026.01.02.",
+                   "from 12.31.2025 through 1.2.2026, show repairs"):
+        assert Q.parse_window(phrase)[:2] == NYE
+    assert Q.parse_window("from 2025.12.31 to 2026.02.30") is None
+
+
+def test_spill_totals_use_the_punctuated_range(fresh):
+    from copilot.agent import Copilot
+
+    for period, expected in (
+        ("between Sep 30 and Oct 2, 2025", "30 Sep 2025 to 2 Oct 2025"),
+        ("from 02.10.2026 to 05.10.2026", "2 Oct 2026 to 5 Oct 2026"),
+    ):
+        answer = Copilot().ask(f"How many spills {period}?")
+        assert expected in answer["text"]

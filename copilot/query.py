@@ -164,8 +164,12 @@ def parse_window(q, *, explicit_only=False):
     ql = q.lower()
     if WORKDAY_WINDOW.search(ql): return None
     # "Oct. 15, 2026" / "Sept. 2026": a period after a month abbreviation is punctuation, not part of the name.
-    ql = re.sub(rf"\b({'|'.join(re.escape(m) for m in MONTHS)})\.", r"\1 ", ql)
+    months = "|".join(re.escape(m) for m in MONTHS)
+    ql = re.sub(rf"\b({months})\.", r"\1 ", ql)
     ql = re.sub(r"\s+", " ", ql).strip()
+    # Keep the year in "Jan 2, 2025" and "2 Jan, 2025" before splitting clauses.
+    day = r"\d{1,2}(?:st|nd|rd|th)?"
+    ql = re.sub(rf"\b((?:{months}) {day}|{day} (?:{months})) *, *(?=\d{{4}}\b)", r"\1 ", ql)
     end = TODAY - dt.timedelta(days=1)
     # Spill lists have their own rolling default. Status wording should not
     # suppress a date range, and a request for a total is not a time range.
@@ -192,20 +196,22 @@ def parse_window(q, *, explicit_only=False):
             return a, b, f"{fmt(a)} to {fmt(b)}"
         if m[4]:
             return None
-    m = re.search(r"between (.{1,64}?) and (.{1,64}?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
+    # A dot within a numeric date is a separator, not the end of the question.
+    range_end = r"(?:[?,]|\.(?!\d)|$| show| as | in [a-z]| on a)"
+    m = re.search(r"between (.{1,64}?) and (.{1,64}?)" + range_end, ql)
     if m:
         rng = _closed_range(m[1], m[2])
         if rng:
             return rng
         if re.search(r"\d", m[1] + m[2]): return None  # a dated "between" that is not a real range
     # "from START to/through END" is a closed range, not "from START until yesterday".
-    m = re.search(r"(?:from|since) (.{1,64}?) (?:to|through|until|till) (.{1,64}?)(?:[?.,]|$| show| as | in [a-z]| on a)", ql)
+    m = re.search(r"(?:from|since) (.{1,64}?) (?:to|through|until|till) (.{1,64}?)" + range_end, ql)
     if m:
         rng = _closed_range(m[1], m[2])
         if rng:
             return rng
         if re.search(r"\d", m[1] + m[2]): return None
-    m = re.search(r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2} [a-z]{1,16}(?: \d{4})?|[a-z]{1,16} \d{4}|[a-z]{1,16} \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql)
+    m = re.search(r"(?:from|since) (\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}(?:st|nd|rd|th)? [a-z]{1,16}(?: \d{4})?|[a-z]{1,16} \d{4}|[a-z]{1,16} \d{1,2}(?:st|nd|rd|th)?(?: \d{4})?|\d{4}[-/.]\d{1,2})", ql)
     if m:
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"
