@@ -139,3 +139,22 @@ def test_future_workday_updates_are_stored_but_questions_are_not(fresh):
         assert "calendar days" in agent.ask(question)["text"]
     facts = agent.c.execute("SELECT asset_id, text FROM memory_well_facts").fetchall()
     assert [tuple(row) for row in facts] == [("WELL-0001", update)]
+
+
+def test_workday_context_preserves_current_status_lookups(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for lookup in (
+        "Is WELL-0001 producing oil right now",
+        "Is WELL-0001 currently running,",
+        "What is the status of WELL-0001 right now",
+        "What's the current status of WELL-0001",
+        "What is WELL-0001’s current status",
+        "What’s WELL-0001's status now,",
+    ):
+        result = agent.ask(f"{lookup} after the last two business days?")
+        assert "Latest inspection" in result["text"] and result["citations"], lookup
+    for lookup in ("What was WELL-0001's status", "How many spills at WELL-0001",
+                   "What is WELL-0001's average temperature right now"):
+        assert "calendar days" in agent.ask(f"{lookup} after the last two business days?")["text"]

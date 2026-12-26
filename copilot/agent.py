@@ -151,10 +151,12 @@ def needs_workday_clarification(q):
     context = re.sub(r"^the\s+", "", parts[1].rstrip("?.! "), flags=re.I)
     if not Q.WORKDAY_WINDOW.fullmatch(context):
         return True
+    lookup = parts[0].rstrip(" ,").lower().replace("’", "'")
+    lookup = re.sub(r" (?:right now|now|at the moment|currently)$", "", lookup)
     return not re.fullmatch(
-        r"(?:what is (?:the )?(?:current )?status of well-\d{4}|"
-        r"is well-\d{4} (?:currently )?(?:not )?(?:producing|running|down|offline)(?: right now| now)?)",
-        parts[0], re.I
+        r"what(?: is|'s) (?:the )?(?:(?:current )?status of well-\d{4}|well-\d{4}'s (?:current )?status)|"
+        r"is well-\d{4} (?:currently )?(?:not )?(?:producing(?: oil)?|running|down|offline)",
+        lookup
     )
 
 
