@@ -117,6 +117,25 @@ def invalid_date_phrase(text):
     if not m or parse_date(text) is not None: return None
     return m.group(0)
 
+def is_question(q, wells):
+    ql = q.lower()
+    return q.strip().endswith("?") or bool(re.match(r"^(is|are|was|were|which|what|how|show|list|when|who|why|did|does|do|give|find|can|could|plot|compare|chart|graph|map|draw|display|tell|summari[sz]e|rank|count|get|list|break ?down|where|who)\b", ql)) or looks_like_lookup(q, wells)
+
+
+def needs_workday_clarification(q):
+    from . import query as Q
+
+    if not Q.has_workday_window(q):
+        return False
+    wells = WELL_RE.findall(q)
+    # Let the router record corrections and shared facts as usual.
+    if wells and not is_question(q, wells):
+        return False
+    if wells and re.search(r"\b(?:status|currently|right now|latest inspection)\b", q, re.I) and Q.parse_metric(q) in (None, "not_producing"):
+        return False
+    return True
+
+
 def looks_like_lookup(q, wells):
     """A well id or a status/compliance ask, with no claim that should be stored as a fact."""
     ql = (q or "").lower().strip().rstrip("?.!")
@@ -238,8 +257,7 @@ class Copilot:
             self.confident = False
             return self._finish({"text": BLANK_TEXT, "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
         # A missing window tells the tools to use defaults, sometimes all records.
-        if re.search(r"\b(?:last|past|previous|prior)\s+(?:(?:\d+|[a-z]+)\s+)?"
-                     r"(?:weekdays?|workdays?|(?:business|working)\s+days?)\b", question, re.I):
+        if needs_workday_clarification(question):
             self.confident = False
             return self._finish({"text": "Please specify calendar days or an explicit date range. "
                                          "Workday filtering is unavailable.",
@@ -311,7 +329,7 @@ class Copilot:
                         "visual": None, "citations": [], "wells": []}
             self._missing = missing
             wells = known
-        is_q = q.strip().endswith("?") or bool(re.match(r"^(is|are|was|were|which|what|how|show|list|when|who|why|did|does|do|give|find|can|could|plot|compare|chart|graph|map|draw|display|tell|summari[sz]e|rank|count|get|list|break ?down|where|who)\b", ql)) or looks_like_lookup(q, wells)
+        is_q = is_question(q, wells)
         # --- feedback / statements ---
         if not is_q:
             if re.search(r"all (t\d{3}) wells", ql): return self.type_rule(q, user)

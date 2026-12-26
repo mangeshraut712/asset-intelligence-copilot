@@ -70,3 +70,30 @@ def test_unsupported_workday_windows_do_not_fall_back_to_all_records(fresh):
         assert "calendar days" in result["text"], question
         assert not result["citations"]
         assert not result["visual"]
+
+
+def test_workday_variants_do_not_select_calendar_periods(fresh):
+    from copilot.agent import Copilot
+
+    for period in ("last 3 week days", "past two week-days", "previous month's weekdays",
+                   "last week’s business days", "prior 3 full working-days", "last couple of work days",
+                   "previous 2 work-days", "past 3 business‑days"):
+        question = f"How many spills in the {period}?"
+        assert Q.parse_window(question) is None, period
+        result = Copilot().ask(question)
+        assert "calendar days" in result["text"], period
+        assert not result["citations"] and not result["visual"]
+
+
+def test_workday_mentions_do_not_block_well_updates_or_current_status(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    note = agent.ask("WELL-0001 was offline for the last 3 weekdays.")
+    assert "Noted for everyone" in note["text"]
+    status = agent.ask("What is the current status of WELL-0001 after the last 3 weekdays?")
+    assert "WELL-0001" in status["text"] and status["citations"]
+    current = agent.ask("Is WELL-0001 producing right now after the last 3 weekdays?")
+    assert "WELL-0001" in current["text"] and current["citations"]
+    correction = agent.ask("WELL-0001 reading on 1 October 2026 was wrong, remeasured 32 °C last business day.")
+    assert "32" in correction["text"] and correction["citations"]
