@@ -59,3 +59,14 @@ def test_zero_count_requests_clarification_before_default_aggregation(fresh):
         assert "positive" in result["text"]
         assert not result["citations"]
         assert not result["visual"]
+
+
+def test_unsupported_workday_windows_do_not_fall_back_to_all_records(fresh):
+    from copilot.agent import Copilot
+
+    for question in ("How many spills in the last 3 weekdays?", "downtime prior two business days",
+                     "repair cost past weekday", "spills previous 5 working days"):
+        result = Copilot().ask(question)
+        assert "calendar days" in result["text"], question
+        assert not result["citations"]
+        assert not result["visual"]
