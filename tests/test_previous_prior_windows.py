@@ -300,3 +300,27 @@ def test_effective_date_separators_do_not_turn_lookups_into_rules(fresh):
         assert "calendar days" in agent.ask(query)["text"], query
     rows = agent.c.execute("SELECT value FROM memory_type_rules ORDER BY id").fetchall()
     assert [int(row[0]) for row in rows] == [2, 3, 4, 5, 6]
+
+
+def test_suggested_calendar_days_restrict_the_retry_to_the_requested_dates(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    prompt = agent.ask("How many spills in the last 3 weekdays?")
+    assert "calendar days" in prompt["text"]
+    for period in ("last 3", "prior three", "previous 3", "past three"):
+        query = f"How many spills in the {period} calendar days?"
+        retry = agent.ask(query)
+        expected = agent.ask("How many spills in the last 3 days?")
+        assert retry["text"] == expected["text"], query
+        assert retry["citations"] == expected["citations"]
+        assert Q.parse_window(query) == Q.parse_window("last 3 days")
+    assert Q.parse_window("prior one calendar day") == Q.parse_window("last 1 day")
+
+
+def test_zero_calendar_days_cannot_fall_back_to_all_records(fresh):
+    from copilot.agent import Copilot
+
+    result = Copilot().ask("How many spills in the previous 0 calendar days?")
+    assert "positive" in result["text"]
+    assert not result["citations"] and not result["visual"]

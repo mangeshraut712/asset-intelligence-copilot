@@ -322,13 +322,14 @@ class Copilot:
         if question_is_blank(question):
             self.confident = False
             return self._finish({"text": BLANK_TEXT, "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
+        from . import query as Q
         # A missing window tells the tools to use defaults, sometimes all records.
         if needs_workday_clarification(question):
             self.confident = False
             return self._finish({"text": "Please specify calendar days or an explicit date range. "
                                          "Workday filtering is unavailable.",
                                  "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
-        if re.search(r"\b(?:last|past|previous|prior)\s+0+\s+(?:day|week|month|year|quarter)s?\b", question, re.I):
+        if re.search(rf"\b(?:last|past|previous|prior)\s+0+\s+(?:{Q.COUNTED_UNIT})s?\b", question, re.I):
             self.confident = False
             return self._finish({"text": "Please specify a positive time span, such as the last 7 days.",
                                  "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)

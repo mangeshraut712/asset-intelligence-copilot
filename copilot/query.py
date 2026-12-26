@@ -150,6 +150,8 @@ def _cap_end(s, e, end):
     return e if s > end else min(e, end)
 
 
+# The clarification for unsupported weekdays explicitly suggests calendar days.
+COUNTED_UNIT = r"(?:calendar )?day|week|month|year|quarter"
 WORKDAY_WINDOW = re.compile(
     r"\b(?:last|past|previous|prior)\s+"
     r"(?:\w+(?:['’]s)?\s+){0,4}"
@@ -208,9 +210,10 @@ def parse_window(q, *, explicit_only=False):
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"
         if re.search(r"\d", m[1]): return None
-    m = re.search(r"\b(?:last|past|previous|prior) (\d+|" + "|".join(NUMW) + r") (day|week|month|year|quarter)s?\b", ql)
+    m = re.search(r"\b(?:last|past|previous|prior) (\d+|" + "|".join(NUMW) + rf") ({COUNTED_UNIT})s?\b", ql)
     if m:
-        n = int(NUMW.get(m[1], m[1]) if not m[1].isdigit() else m[1]); u = m[2]
+        n = int(NUMW.get(m[1], m[1]))
+        u = m[2].removeprefix("calendar ")
         if n == 0: return None
         if u == "quarter":
             s = T.sub_months(end, 3 * n)
