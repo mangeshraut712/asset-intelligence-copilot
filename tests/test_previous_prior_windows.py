@@ -119,5 +119,6 @@ def test_workday_requests_never_become_shared_facts(fresh):
 def test_current_negative_status_after_workdays_is_a_lookup(fresh):
     from copilot.agent import Copilot
 
-    result = Copilot().ask("Is WELL-0001 not producing right now after the last 3 business days?")
-    assert "Latest inspection" in result["text"] and result["citations"]
+    for separator in (" after ", "  FOLLOWING\t", "\nafter   "):
+        result = Copilot().ask(f"Is WELL-0001 not producing right now{separator}the last 3 business days?")
+        assert "Latest inspection" in result["text"] and result["citations"]

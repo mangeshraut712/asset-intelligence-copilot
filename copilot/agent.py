@@ -142,7 +142,8 @@ def needs_workday_clarification(q):
 
     # Only a present-tense lookup can treat a preceding period as context.
     # "Status over the last three weekdays" still asks for a time series.
-    parts = re.split(r"\s+(?:after|following)\s+", q, maxsplit=1, flags=re.I)
+    # normalize_question already collapsed all whitespace to single spaces.
+    parts = re.split(r" (?:after|following) ", q, maxsplit=1, flags=re.I)
     if len(parts) != 2:
         return True
     context = re.sub(r"^the\s+", "", parts[1].rstrip("?.! "), flags=re.I)
