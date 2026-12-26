@@ -117,6 +117,85 @@ def invalid_date_phrase(text):
     if not m or parse_date(text) is not None: return None
     return m.group(0)
 
+def is_question(q, wells):
+    ql = q.lower()
+    return q.strip().endswith("?") or bool(re.match(r"^(is|are|was|were|which|what|how|show|list|when|who|why|did|does|do|give|find|can|could|plot|compare|chart|graph|map|draw|display|tell|summari[sz]e|rank|count|get|list|break ?down|where|who)\b", ql)) or looks_like_lookup(q, wells)
+
+
+TYPE_RULE_THRESHOLD = re.compile(r"\bafter (\d+|two|three|four|one) repairs\b", re.I)
+
+
+def is_workday_rule_update(q, workday):
+    """Separate an effective-date clause from the rule without changing the stored note."""
+    effective = re.search(r"\b(?:(?:effective|starting)(?: as of| from| on)?|as of) (?:the )?$",
+                          q[:workday.start()], re.I)
+    if not effective or is_question(q, []):
+        return False
+    separators = " ,:;-–—"
+    before = q[:effective.start()].rstrip(separators)
+    after = q[workday.end():].lstrip(separators)
+    rule = f"{before} {after}".strip()
+    if not TYPE_RULE_THRESHOLD.search(rule) or is_question(rule, []):
+        return False
+    if re.search(r"\b(?:show|list|count|find|compare|report)\b", rule, re.I):
+        return False
+    return bool(re.match(
+        r"^(?:(?:please )?note for )?all t\d{3} wells[:,]? "
+        r"(?:rca after |root[- ]cause analysis after |our team (?:now )?wants |"
+        r"(?:must|should|will) (?:have|require|undergo) |require (?:an? )?(?:rca|root[- ]cause)\b)|"
+        r"^(?:please )?set (?:the )?rca (?:threshold )?for all t\d{3} wells\b", rule, re.I
+    ))
+
+
+def needs_workday_clarification(q):
+    from . import query as Q
+
+    workday = Q.WORKDAY_WINDOW.search(q)
+    if not workday:
+        return False
+    wells = WELL_RE.findall(q)
+    if not wells:
+        return not is_workday_rule_update(q, workday)
+    # A keyword request may lack punctuation. Require a plan, not just
+    # "will" (as in "WELL-0001 will you list repairs ...").
+    if not is_question(q, wells):
+        subject = re.sub(r"^(?:note|remember) (?:that )?", "", q, flags=re.I)
+        plan = re.match(
+            r"^well-\d{4}( and well-\d{4})? will (?:not )?"
+            r"(?:be|have|require|remain|go|shut|stop|start|restart|resume|undergo|need|return|stay)\b",
+            subject, re.I
+        )
+        if plan:
+            return len(wells) != (2 if plan[1] else 1)
+        if len(wells) != 1:
+            return True
+        statement = re.match(
+            r"^well-\d{4} (?:is|was|has been|went|stopped|started|restarted|failed|leaked|needs)\b",
+            subject, re.I
+        )
+        correction = re.search(r"\b(?:wrong|faulty|re-?measured|measured|estimated|correct(?:ed)?)\b", q, re.I)
+        return not (statement or (correction and _CORRECTION_MEASUREMENT_RE.search(q.translate(_CORRECTION_TRANSLATION))))
+
+    if len(wells) != 1:
+        return True
+    # Only a present-tense lookup can treat a preceding period as context.
+    # "Status over the last three weekdays" still asks for a time series.
+    # normalize_question already collapsed all whitespace to single spaces.
+    parts = re.split(r" (?:after|following) ", q, maxsplit=1, flags=re.I)
+    if len(parts) != 2:
+        return True
+    context = re.sub(r"^the\s+", "", parts[1].rstrip("?.! "), flags=re.I)
+    if not Q.WORKDAY_WINDOW.fullmatch(context):
+        return True
+    lookup = parts[0].rstrip(" ,").lower().replace("’", "'")
+    lookup = re.sub(r" (?:right now|now|at the moment|currently)$", "", lookup).rstrip(" ,")
+    return not re.fullmatch(
+        r"what(?: is|'s) (?:the )?(?:(?:current )?status of well-\d{4}|well-\d{4}'s (?:current )?status)|"
+        r"is well-\d{4} (?:currently )?(?:not )?(?:producing(?: oil)?|running|down|offline)",
+        lookup
+    )
+
+
 def looks_like_lookup(q, wells):
     """A well id or a status/compliance ask, with no claim that should be stored as a fact."""
     ql = (q or "").lower().strip().rstrip("?.!")
@@ -190,6 +269,12 @@ def period_from(q):
     if w: return w[0], w[1]
     return None
 
+def spill_report_period(q):
+    from .query import parse_window
+    win = parse_window(q, explicit_only=True)
+    return (win[:2], win[2]) if win else (None, "last 90 days")
+
+
 HANDLERS = ["status", "area_status", "temps", "spills", "downtime", "heatmap", "compliance", "containment", "reportable", "rca", "costs", "spill_dispute",
             "planned", "repairs", "docs", "correction", "type_rule", "statement"]
 HANDLER_RULES = {"status": ["%.producing_delta_c"], "area_status": ["%.producing_delta_c"], "temps": ["%.producing_delta_c"], "downtime": ["%.producing_delta_c"],
@@ -237,6 +322,17 @@ class Copilot:
         if question_is_blank(question):
             self.confident = False
             return self._finish({"text": BLANK_TEXT, "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
+        from . import query as Q
+        # A missing window tells the tools to use defaults, sometimes all records.
+        if needs_workday_clarification(question):
+            self.confident = False
+            return self._finish({"text": "Please specify calendar days or an explicit date range. "
+                                         "Workday filtering is unavailable.",
+                                 "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
+        if re.search(rf"\b(?:last|past|previous|prior)\s+0+\s+(?:{Q.COUNTED_UNIT})s?\b", question, re.I):
+            self.confident = False
+            return self._finish({"text": "Please specify a positive time span, such as the last 7 days.",
+                                 "visual": None, "citations": [], "wells": []}, question, user, chat, remember=False)
         mode = os.environ.get("AIC_LLM", "auto")
         self.confident = True
         res = None if mode == "force" else self.route(question, user, chat)
@@ -300,7 +396,7 @@ class Copilot:
                         "visual": None, "citations": [], "wells": []}
             self._missing = missing
             wells = known
-        is_q = q.strip().endswith("?") or bool(re.match(r"^(is|are|was|were|which|what|how|show|list|when|who|why|did|does|do|give|find|can|could|plot|compare|chart|graph|map|draw|display|tell|summari[sz]e|rank|count|get|list|break ?down|where|who)\b", ql)) or looks_like_lookup(q, wells)
+        is_q = is_question(q, wells)
         # --- feedback / statements ---
         if not is_q:
             if re.search(r"all (t\d{3}) wells", ql): return self.type_rule(q, user)
@@ -531,19 +627,22 @@ class Copilot:
         return {"text": "\n".join(txt), "visual": {"type": "table", "columns": ["Status", "Rule", "Detail"], "rows": rows}, "citations": list(dict.fromkeys(r["citations"])) + ["Spill Response SOP", "Regulatory Compliance SOP"], "wells": [w]}
 
     def containment(self, q, area):
-        p = re.search(r"last (\d+) days", q.lower()); r = T.containment_breaches(area, int(p.group(1)) if p else 90)
+        span, label = spill_report_period(q)
+        r = T.containment_breaches(area, span=span)
         rows = [{"Well": x["asset_id"], "Date": fmt(x["date"]), "Contained after (h)": x["contained_hours"], "Report": x["report"], "Inspection": x["inspection_id"]} for x in r["rows"]]
-        txt = f"**{len(rows)} spills in {r['area']} were not contained within the {r['limit_h']:g}-hour SOP limit (SR-02):** " + "; ".join(f"{x['Well']} after about {x['Contained after (h)']:g} h (report {x['Report']}, inspection {x['Inspection']})" for x in rows) + ". Containment times come from the free-text repair reports."
+        txt = f"**{len(rows)} spills in {r['area']} during {label} were not contained within the {r['limit_h']:g}-hour SOP limit (SR-02):** " + "; ".join(f"{x['Well']} after about {x['Contained after (h)']:g} h (report {x['Report']}, inspection {x['Inspection']})" for x in rows) + ". Containment times come from the free-text repair reports."
         return {"text": txt, "visual": {"type": "table", "columns": list(rows[0].keys()) if rows else [], "rows": rows}, "citations": r["citations"], "wells": [x["Well"] for x in rows]}
 
     def reportable(self, q, area):
-        p = re.search(r"last (\d+) days", q.lower()); days = int(p.group(1)) if p else 90; r = T.reportable_spills(area, days); rows = []; txt = []
+        span, label = spill_report_period(q)
+        r = T.reportable_spills(area, span=span)
+        rows = []; txt = []
         for x in r["rows"]:
             corr = [cr for cr in x["corrections"] if cr.get("original")]
             br = [b for b in x["compliance"]["breaches"] + x["compliance"]["open"] if b["rule"] in ("SR-01", "SR-03")]
             txt.append(f"- {x['asset_id']}: {x['volume_bbl']} bbl on {fmt(x['date'])} ({x['inspection_id']})" + (f", volume corrected by {corr[0]['by']} from {corr[0]['original']}" if corr else "") + ". " + " ".join(f"{b['rule']}: {b['detail']}." for b in br))
             rows.append({"Well": x["asset_id"], "Date": fmt(x["date"]), "Barrels": x["volume_bbl"], "Status": "; ".join(f"{b['rule']}: {b['detail']}" for b in br)})
-        head = f"**{len(rows)} spill(s) in {r['area']} in the last {days} days reached the {r['threshold']:g} bbl reporting threshold (Spill Response SOP SR-01):**" if rows else f"No spill in {r['area']} reached {r['threshold']:g} bbl."
+        head = f"**{len(rows)} spill(s) in {r['area']} during {label} reached the {r['threshold']:g} bbl reporting threshold (Spill Response SOP SR-01):**" if rows else f"No spill in {r['area']} during {label} reached {r['threshold']:g} bbl."
         return {"text": head + "\n" + "\n".join(txt) + ("\nNo other spill in that period reached the threshold." if rows else ""), "visual": {"type": "table", "columns": list(rows[0].keys()) if rows else [], "rows": rows},
                 "citations": r["citations"] + [i for x in r["rows"] for i in x["compliance"]["citations"]], "wells": [x["Well"] for x in rows]}
 
@@ -693,7 +792,7 @@ class Copilot:
 
     def type_rule(self, q, user):
         c = self.c; wt = re.search(r"(t\d{3})", q.lower()).group(1).upper()
-        m = re.search(r"after (\d+|two|three|four|one) repairs", q.lower()); n = {"one": 1, "two": 2, "three": 3, "four": 4}.get(m.group(1), None) if m else None
+        m = TYPE_RULE_THRESHOLD.search(q.lower()); n = {"one": 1, "two": 2, "three": 3, "four": 4}.get(m.group(1), None) if m else None
         n = n or (int(m.group(1)) if m else None)
         if n is None: return {"text": "I couldn't parse the rule value. Please state e.g. 'RCA after 2 repairs'.", "visual": None, "citations": [], "wells": []}
         prev = c.execute("SELECT value, author_user_id FROM memory_type_rules WHERE well_type=? AND rule_key='rca_repairs' ORDER BY id DESC LIMIT 1", (wt,)).fetchone()

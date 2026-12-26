@@ -7,7 +7,7 @@ from .tools import TODAY, fmt
 
 MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m} | {m.lower(): i for i, m in enumerate(calendar.month_abbr) if m}
 MONTHS["sept"] = 9  # common abbreviation; calendar.month_abbr only has "Sep"
-NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
 METRICS = ["downtime", "spills", "spill_volume", "repairs", "repair_cost", "fines", "reg_events", "not_producing", "stale_status", "notes"]
 GROUPS = [None, "well", "area", "type", "team", "month", "equipment"]
 
@@ -150,14 +150,26 @@ def _cap_end(s, e, end):
     return e if s > end else min(e, end)
 
 
-def parse_window(q):
+# The clarification for unsupported weekdays explicitly suggests calendar days.
+COUNTED_UNIT = r"(?:calendar )?day|week|month|year|quarter"
+WORKDAY_WINDOW = re.compile(
+    r"\b(?:last|past|previous|prior)\s+"
+    r"(?:\w+(?:['’]s)?\s+){0,4}"
+    r"(?:week|work|business|working)[\s\u2010-\u2015-]*days?\b", re.I
+)
+
+
+def parse_window(q, *, explicit_only=False):
     """Return (start, end, label) or None. 'last N' windows end yesterday (the last full day before today)."""
     ql = q.lower()
+    if WORKDAY_WINDOW.search(ql): return None
     # "Oct. 15, 2026" / "Sept. 2026": a period after a month abbreviation is punctuation, not part of the name.
     ql = re.sub(rf"\b({'|'.join(re.escape(m) for m in MONTHS)})\.", r"\1 ", ql)
     ql = re.sub(r"\s+", " ", ql).strip()
     end = TODAY - dt.timedelta(days=1)
-    if re.search(r"right now|currently|at the moment|latest inspection", ql): return None
+    # Spill lists have their own rolling default. Status wording should not
+    # suppress a date range, and a request for a total is not a time range.
+    if not explicit_only and re.search(r"right now|currently|at the moment|latest inspection", ql): return None
     # "1st to 15th October 2026" names the month only once, without "between" or "from".
     m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{1,16})(?:\s+(\d{4}))?", ql)
     if m and m[3] in MONTHS:
@@ -198,9 +210,11 @@ def parse_window(q):
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"
         if re.search(r"\d", m[1]): return None
-    m = re.search(r"(?:last|past|previous) (\d+|" + "|".join(NUMW) + r") (day|week|month|year|quarter)s?", ql)
+    m = re.search(r"\b(?:last|past|previous|prior) (\d+|" + "|".join(NUMW) + rf") ({COUNTED_UNIT})s?\b", ql)
     if m:
-        n = int(NUMW.get(m[1], m[1]) if not m[1].isdigit() else m[1]); u = m[2]
+        n = int(NUMW.get(m[1], m[1]))
+        u = m[2].removeprefix("calendar ")
+        if n == 0: return None
         if u == "quarter":
             s = T.sub_months(end, 3 * n)
             return s, end, f"last {n} quarters ({fmt(s)} to {fmt(end)})"
@@ -408,7 +422,9 @@ def parse_window(q):
                 return a, a, fmt(a)
             return None
         y = int(m[1]); s, e = dt.date(y, 1, 1), dt.date(y, 12, 31); return s, _cap_end(s, e, end), str(y)
-    if re.search(r"all time|ever|in total|overall|whole history|4 years", ql): return dt.date(1900, 1, 1), end, "all records"
+    if (re.search(r"\b(?:all time|ever|whole history|4 years)\b", ql)
+            or (not explicit_only and re.search(r"\b(?:in total|overall)\b", ql))):
+        return dt.date(1900, 1, 1), end, "all records"
     return None
 
 def parse_scope(c, q):
