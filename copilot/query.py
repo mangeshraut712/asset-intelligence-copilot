@@ -157,7 +157,7 @@ WORKDAY_WINDOW = re.compile(
 )
 
 
-def parse_window(q):
+def parse_window(q, *, explicit_only=False):
     """Return (start, end, label) or None. 'last N' windows end yesterday (the last full day before today)."""
     ql = q.lower()
     if WORKDAY_WINDOW.search(ql): return None
@@ -165,7 +165,9 @@ def parse_window(q):
     ql = re.sub(rf"\b({'|'.join(re.escape(m) for m in MONTHS)})\.", r"\1 ", ql)
     ql = re.sub(r"\s+", " ", ql).strip()
     end = TODAY - dt.timedelta(days=1)
-    if re.search(r"right now|currently|at the moment|latest inspection", ql): return None
+    # Spill lists have their own rolling default. Status wording should not
+    # suppress a date range, and a request for a total is not a time range.
+    if not explicit_only and re.search(r"right now|currently|at the moment|latest inspection", ql): return None
     # "1st to 15th October 2026" names the month only once, without "between" or "from".
     m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{1,16})(?:\s+(\d{4}))?", ql)
     if m and m[3] in MONTHS:
@@ -417,7 +419,9 @@ def parse_window(q):
                 return a, a, fmt(a)
             return None
         y = int(m[1]); s, e = dt.date(y, 1, 1), dt.date(y, 12, 31); return s, _cap_end(s, e, end), str(y)
-    if re.search(r"all time|ever|in total|overall|whole history|4 years", ql): return dt.date(1900, 1, 1), end, "all records"
+    if (re.search(r"\b(?:all time|ever|whole history|4 years)\b", ql)
+            or (not explicit_only and re.search(r"\b(?:in total|overall)\b", ql))):
+        return dt.date(1900, 1, 1), end, "all records"
     return None
 
 def parse_scope(c, q):

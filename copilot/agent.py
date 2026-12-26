@@ -122,13 +122,17 @@ def is_question(q, wells):
     return q.strip().endswith("?") or bool(re.match(r"^(is|are|was|were|which|what|how|show|list|when|who|why|did|does|do|give|find|can|could|plot|compare|chart|graph|map|draw|display|tell|summari[sz]e|rank|count|get|list|break ?down|where|who)\b", ql)) or looks_like_lookup(q, wells)
 
 
+TYPE_RULE_THRESHOLD = re.compile(r"\bafter (\d+|two|three|four|one) repairs\b", re.I)
+
+
 def needs_workday_clarification(q):
     from . import query as Q
 
     if not Q.WORKDAY_WINDOW.search(q):
         return False
     wells = WELL_RE.findall(q)
-    if not wells and re.match(r"^note for all t\d{3} wells\b", q, re.I) and not is_question(q, wells):
+    if (not wells and not is_question(q, wells) and re.search(r"\ball t\d{3} wells\b", q, re.I)
+            and TYPE_RULE_THRESHOLD.search(q)):
         return False  # The team rule stores a repair threshold, not a date range.
     if not wells:
         return True
@@ -138,7 +142,7 @@ def needs_workday_clarification(q):
         subject = re.sub(r"^(?:note|remember) (?:that )?", "", q, flags=re.I)
         plan = re.match(
             r"^well-\d{4}( and well-\d{4})? will (?:not )?"
-            r"(?:be|remain|go|shut|stop|start|restart|resume|undergo|need|return|stay)\b",
+            r"(?:be|have|require|remain|go|shut|stop|start|restart|resume|undergo|need|return|stay)\b",
             subject, re.I
         )
         if plan:
@@ -247,7 +251,7 @@ def period_from(q):
 
 def spill_report_period(q):
     from .query import parse_window
-    win = parse_window(q)
+    win = parse_window(q, explicit_only=True)
     return (win[:2], win[2]) if win else (None, "last 90 days")
 
 
@@ -767,7 +771,7 @@ class Copilot:
 
     def type_rule(self, q, user):
         c = self.c; wt = re.search(r"(t\d{3})", q.lower()).group(1).upper()
-        m = re.search(r"after (\d+|two|three|four|one) repairs", q.lower()); n = {"one": 1, "two": 2, "three": 3, "four": 4}.get(m.group(1), None) if m else None
+        m = TYPE_RULE_THRESHOLD.search(q.lower()); n = {"one": 1, "two": 2, "three": 3, "four": 4}.get(m.group(1), None) if m else None
         n = n or (int(m.group(1)) if m else None)
         if n is None: return {"text": "I couldn't parse the rule value. Please state e.g. 'RCA after 2 repairs'.", "visual": None, "citations": [], "wells": []}
         prev = c.execute("SELECT value, author_user_id FROM memory_type_rules WHERE well_type=? AND rule_key='rca_repairs' ORDER BY id DESC LIMIT 1", (wt,)).fetchone()

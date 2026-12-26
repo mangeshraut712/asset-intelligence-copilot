@@ -188,3 +188,47 @@ def test_workday_context_does_not_discard_a_team_rule(fresh):
     assert "calendar days" in query["text"]
     rules = agent.c.execute("SELECT well_type, value FROM memory_type_rules").fetchall()
     assert [(row[0], int(row[1])) for row in rules] == [("T200", 2)]
+
+
+def test_spill_lists_keep_the_default_unless_a_period_is_explicit(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for topic, plural in (("reportable spill", "reportable spills"),
+                          ("spill not contained in time", "spills not contained in time")):
+        default = agent.ask(f"Show {plural}")
+        for wording in (f"List every {topic}", f"Show {plural} in total", f"Show {plural} overall"):
+            result = agent.ask(wording)
+            assert "last 90 days" in result["text"], wording
+            assert result["citations"] == default["citations"]
+        assert "all records" in agent.ask(f"List every {topic} of all time")["text"]
+
+
+def test_spill_lists_keep_explicit_periods_with_status_words(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for prefix in ("Show reportable spills", "Show spills not contained within the limit"):
+        reference = agent.ask(f"{prefix} in the last 3 days")
+        for qualifier in ("right now", "currently", "at the moment", "according to the latest inspection"):
+            result = agent.ask(f"{prefix} in the last 3 days {qualifier}")
+            assert "last 3 days" in result["text"], qualifier
+            assert result["citations"] == reference["citations"]
+
+
+def test_future_maintenance_plans_are_preserved(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for verb in ("have", "require"):
+        note = f"WELL-0001 will {verb} maintenance after the last business day."
+        assert "Noted for everyone" in agent.ask(note)["text"]
+
+
+def test_type_rule_updates_do_not_depend_on_a_note_prefix(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    for prefix, count in (("Please note for all", 2), ("All", 3)):
+        note = f"{prefix} T200 wells: RCA after {count} repairs starting last business day."
+        assert "Recorded a team rule" in agent.ask(note)["text"]
