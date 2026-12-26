@@ -7,7 +7,7 @@ from .tools import TODAY, fmt
 
 MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m} | {m.lower(): i for i, m in enumerate(calendar.month_abbr) if m}
 MONTHS["sept"] = 9  # common abbreviation; calendar.month_abbr only has "Sep"
-NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
 METRICS = ["downtime", "spills", "spill_volume", "repairs", "repair_cost", "fines", "reg_events", "not_producing", "stale_status", "notes"]
 GROUPS = [None, "well", "area", "type", "team", "month", "equipment"]
 
@@ -198,9 +198,10 @@ def parse_window(q):
         a = _date(m[1])
         if a: return a, end, f"{fmt(a)} to {fmt(end)}"
         if re.search(r"\d", m[1]): return None
-    m = re.search(r"(?:last|past|previous) (\d+|" + "|".join(NUMW) + r") (day|week|month|year|quarter)s?", ql)
+    m = re.search(r"\b(?:last|past|previous|prior) (\d+|" + "|".join(NUMW) + r") (day|week|month|year|quarter)s?\b", ql)
     if m:
         n = int(NUMW.get(m[1], m[1]) if not m[1].isdigit() else m[1]); u = m[2]
+        if n == 0: return None
         if u == "quarter":
             s = T.sub_months(end, 3 * n)
             return s, end, f"last {n} quarters ({fmt(s)} to {fmt(end)})"

@@ -33,3 +33,19 @@ def test_prior_quarter_matches_last_quarter():
     expected = Q.parse_window("downtime last quarter")[:2]
     assert Q.parse_window("downtime previous quarter")[:2] == expected
     assert Q.parse_window("downtime prior quarter")[:2] == expected
+
+
+def test_prior_counted_windows_use_the_same_dates_as_last():
+    for period in ("14 days", "two weeks", "3 months", "two quarters", "2 years"):
+        assert Q.parse_window(f"downtime prior {period}") == Q.parse_window(f"downtime last {period}")
+
+
+def test_eleven_weeks_matches_numeric_count():
+    assert Q.parse_window("downtime previous eleven weeks")[:2] == (
+        dt.date(2026, 8, 1), YESTERDAY
+    )
+
+
+def test_counted_windows_ignore_partial_words_and_invalid_counts():
+    for period in ("last 3 weekdays", "last 0 days"):
+        assert Q.parse_window(f"downtime {period}") is None
