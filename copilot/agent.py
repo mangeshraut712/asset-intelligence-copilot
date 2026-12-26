@@ -125,21 +125,36 @@ def is_question(q, wells):
 TYPE_RULE_THRESHOLD = re.compile(r"\bafter (\d+|two|three|four|one) repairs\b", re.I)
 
 
+def is_workday_rule_update(q, workday):
+    """Separate an effective-date clause from the rule without changing the stored note."""
+    effective = re.search(r"\b(?:effective(?: as of| from)?|starting|as of) (?:the )?$",
+                          q[:workday.start()], re.I)
+    if not effective or is_question(q, []):
+        return False
+    before = q[:effective.start()].rstrip(" ,")
+    after = q[workday.end():].lstrip(" ,")
+    rule = f"{before} {after}".strip()
+    if not TYPE_RULE_THRESHOLD.search(rule) or is_question(rule, []):
+        return False
+    if re.search(r"\b(?:show|list|count|find|compare|report)\b", rule, re.I):
+        return False
+    return bool(re.match(
+        r"^(?:(?:please )?note for )?all t\d{3} wells[:,]? "
+        r"(?:rca after |root[- ]cause analysis after |our team (?:now )?wants |"
+        r"(?:must|should|will) (?:have|require|undergo) |require (?:an? )?(?:rca|root[- ]cause)\b)|"
+        r"^(?:please )?set (?:the )?rca (?:threshold )?for all t\d{3} wells\b", rule, re.I
+    ))
+
+
 def needs_workday_clarification(q):
     from . import query as Q
 
-    if not Q.WORKDAY_WINDOW.search(q):
+    workday = Q.WORKDAY_WINDOW.search(q)
+    if not workday:
         return False
     wells = WELL_RE.findall(q)
     if not wells:
-        # A threshold alone can be a search filter. Only an explicit rule
-        # declaration should reach the shared team-rule writer.
-        declaration = re.match(
-            r"^(?:(?:please )?note for )?all t\d{3} wells[:,]? "
-            r"(?:rca after |root[- ]cause analysis after |our team (?:now )?wants |"
-            r"(?:must|should|will) (?:have|require|undergo) )", q, re.I
-        )
-        return not (declaration and TYPE_RULE_THRESHOLD.search(q) and not is_question(q, wells))
+        return not is_workday_rule_update(q, workday)
     # A keyword request may lack punctuation. Require a plan, not just
     # "will" (as in "WELL-0001 will you list repairs ...").
     if not is_question(q, wells):

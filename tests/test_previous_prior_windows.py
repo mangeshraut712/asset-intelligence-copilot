@@ -249,3 +249,25 @@ def test_workday_repair_lookups_cannot_replace_a_team_threshold(fresh):
         assert "calendar days" in result["text"], request
     rules = agent.c.execute("SELECT value FROM memory_type_rules").fetchall()
     assert [int(row[0]) for row in rules] == [2]
+
+
+def test_workday_effective_date_can_precede_a_team_rule(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    notes = (
+        "Effective last business day, all T200 wells require RCA after 2 repairs.",
+        "Note for all T200 wells: starting the previous workday, RCA after three repairs.",
+        "As of the last weekday, set the RCA threshold for all T200 wells after 4 repairs.",
+    )
+    for note in notes:
+        assert "Recorded a team rule" in agent.ask(note)["text"], note
+    for query in (
+        "Starting last business day, please show all T200 wells requiring RCA after 2 repairs",
+        "All T200 wells: RCA after 3 repairs during the previous two weekdays",
+        "All T200 wells: RCA after 3 repairs since the last workday",
+        "Effective last business day, all T200 wells require RCA after 2 repairs?",
+    ):
+        assert "calendar days" in agent.ask(query)["text"], query
+    rows = agent.c.execute("SELECT value, text FROM memory_type_rules ORDER BY id").fetchall()
+    assert [(int(value), text) for value, text in rows] == list(zip((2, 3, 4), notes))
