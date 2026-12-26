@@ -122,3 +122,20 @@ def test_current_negative_status_after_workdays_is_a_lookup(fresh):
     for separator in (" after ", "  FOLLOWING\t", "\nafter   "):
         result = Copilot().ask(f"Is WELL-0001 not producing right now{separator}the last 3 business days?")
         assert "Latest inspection" in result["text"] and result["citations"]
+
+
+def test_future_workday_updates_are_stored_but_questions_are_not(fresh):
+    from copilot.agent import Copilot
+
+    agent = Copilot()
+    update = "WELL-0001 will be shut in after the last business day of October."
+    result = agent.ask(update)
+    assert "Noted for everyone" in result["text"]
+    for question in (
+        "Will WELL-0001 be shut in after the last business day of October?",
+        "WELL-0001 will be shut in after the last business day of October?",
+        "How many spills at WELL-0001 in the last 3 weekdays?",
+    ):
+        assert "calendar days" in agent.ask(question)["text"]
+    facts = agent.c.execute("SELECT asset_id, text FROM memory_well_facts").fetchall()
+    assert [tuple(row) for row in facts] == [("WELL-0001", update)]

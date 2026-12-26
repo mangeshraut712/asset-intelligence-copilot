@@ -129,13 +129,15 @@ def needs_workday_clarification(q):
         return False
     wells = WELL_RE.findall(q)
     if len(wells) != 1:
-        return True
+        # Keep the router's first-well-only behavior for explicit joint plans.
+        joint_plan = re.match(r"^well-\d{4} and well-\d{4} will\b", q, re.I)
+        return not (len(wells) == 2 and joint_plan and not is_question(q, wells))
     # A keyword query can lack both a question mark and a leading verb.
     # Require evidence of a statement before allowing a shared-memory write.
     if not is_question(q, wells):
         statement = re.match(
             r"^(?:note (?:that )?|remember (?:that )?)?well-\d{4}\s+"
-            r"(?:is|was|has been|went|stopped|started|restarted|failed|leaked|needs)\b", q, re.I
+            r"(?:is|was|will|has been|went|stopped|started|restarted|failed|leaked|needs)\b", q, re.I
         )
         correction = re.search(r"\b(?:wrong|faulty|re-?measured|measured|estimated|correct(?:ed)?)\b", q, re.I)
         return not (statement or (correction and _CORRECTION_MEASUREMENT_RE.search(q.translate(_CORRECTION_TRANSLATION))))
