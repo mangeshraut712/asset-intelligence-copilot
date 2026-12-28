@@ -90,9 +90,10 @@ def _closed_range(left, right):
     """Inclusive start/end from two date phrases, including whole months when given as month-year."""
     # "January through March for 2025" assigns the year to the end,
     # just like "January through March 2025". Keep numeric date order intact.
-    suffix = re.fullmatch(r"(.+?) for (?:(?:the )?year )?(\d{4})", right)
-    if suffix:
-        end, year = suffix.groups()
+    end, _, qualifier = right.rpartition(" for ")
+    suffix = re.fullmatch(r"(?:(?:the )?year )?(\d{4})", qualifier)
+    if end and suffix:
+        year = suffix[1]
         if year == "0000" or _has_year(end):
             return None
         separator = "/" if re.fullmatch(r"\d{1,2}[-/.]\d{1,2}", end) else " "

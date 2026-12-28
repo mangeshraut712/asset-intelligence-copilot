@@ -106,11 +106,14 @@ def test_from_and_since_do_not_consume_non_month_ordinals():
 
 def test_trailing_year_qualifies_the_range_instead_of_ending_it():
     for phrase in ("from January through March for 2025", "between Jan and Mar for the year 2025",
-                   "between January and March for 2025 for WELL-0001"):
+                   "between January and March for 2025 for WELL-0001",
+                   "from January through March for year 2025",
+                   "between Jan and Mar for the year 2025 for WELL-0001"):
         assert Q.parse_window(phrase)[:2] == (dt.date(2025, 1, 1), dt.date(2025, 3, 31))
     assert Q.parse_window("between Dec 31 and Jan 2 for 2026")[:2] == NYE
     assert Q.parse_window("from 31.12 to 02.01 for 2026")[:2] == NYE
     assert Q.parse_window("from January through March for 0000") is None
+    assert Q.parse_window("from Jan to March for 2025 for 2026") is None
     assert Q.parse_window("between December and March for 0001") is None
     assert Q.parse_window("between Jan 1 and Mar 1 for 2025 by area")[:2] == (
         dt.date(2025, 1, 1), dt.date(2025, 3, 1)
